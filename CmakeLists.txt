@@ -25,6 +25,8 @@ add_executable(boundless_dao
   src/render/SSAOPass.cpp
   src/raytrace/RayTracer.cpp
   src/render/Ground.cpp
+  src/render/Mesh.cpp
+  src/render/PropRenderer.cpp
 )
 
 target_include_directories(boundless_dao PRIVATE src)

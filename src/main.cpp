@@ -14,6 +14,8 @@
 #include "world/ChunkManager.h"
 
 #include "render/Ground.h"
+#include "render/Mesh.h"
+#include "render/PropRenderer.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -66,6 +68,16 @@ int main()
         return -1;
     }
 
+    PropRenderer props;
+    if (!props.init(std::string(DAO_SHADER_DIR) + "/world/prop.vert",
+                    std::string(DAO_SHADER_DIR) + "/world/prop.frag"))
+    {
+        glfwTerminate();
+        return -1;
+    }
+    Mesh cube = Mesh::makeCube();
+    Mesh cone = Mesh::makeCone();
+
     double lastTime = glfwGetTime();
     double fpsTimer = 0.0;
     unsigned long frames = 0;
@@ -91,6 +103,17 @@ int main()
 
         ground.render(viewProj, camera.position);
 
+        // Temporary test objects (step 2). Step 3 replaces this with per-chunk props.
+        props.begin(viewProj, camera.position);
+        props.draw(cone, glm::translate(glm::mat4(1.0f), glm::vec3(0, 0, -100)) * glm::scale(glm::mat4(1.0f), glm::vec3(60, 160, 60)),
+                   glm::vec3(0.35f, 0.55f, 0.45f));
+        props.draw(cone, glm::translate(glm::mat4(1.0f), glm::vec3(-120, 0, -250)) * glm::scale(glm::mat4(1.0f), glm::vec3(80, 300, 80)),
+                   glm::vec3(0.50f, 0.50f, 0.55f));
+        props.draw(cube, glm::translate(glm::mat4(1.0f), glm::vec3(100, 0, -180)) * glm::scale(glm::mat4(1.0f), glm::vec3(50, 70, 50)),
+                   glm::vec3(0.70f, 0.30f, 0.25f));
+        props.draw(cube, glm::translate(glm::mat4(1.0f), glm::vec3(200, 100, -300)) * glm::scale(glm::mat4(1.0f), glm::vec3(60, 40, 60)),
+                   glm::vec3(0.80f, 0.75f, 0.60f));
+
         // TODO Phase 2: for each chunk in world.activeChunks() draw world.generateProps(chunk)
         // TODO Phase 1: character.update(time); character.render(viewProj);
 
@@ -110,6 +133,11 @@ int main()
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
+
+    // The cleanup crew 
+    cube.cleanup();
+    cone.cleanup();
+    props.cleanup();
 
     ground.cleanup();
 

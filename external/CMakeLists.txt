@@ -13,6 +13,7 @@ add_subdirectory(${EXT}/glfw-3.1.2 glfw EXCLUDE_FROM_ALL)
 add_library(dao_glfw INTERFACE)
 target_link_libraries(dao_glfw INTERFACE glfw)
 target_include_directories(dao_glfw SYSTEM INTERFACE ${EXT}/glfw-3.1.2/include)
+# target_compile_definitions(dao_glm INTERFACE GLM_ENABLE_EXPERIMENTAL GLM_FORCE_RADIANS)
 
 # GLFW 3.1.2 builds as a static library, so its platform dependencies must be linked by us.
 if(APPLE)
