@@ -8,16 +8,25 @@
 // function of (chunk coordinates, seed), so a chunk looks identical every time it is
 // (re)generated and nothing needs to be stored for chunks the camera has left.
 
-struct ChunkCoord {
+struct ChunkCoord
+{
     int x = 0;
     int z = 0;
-    bool operator==(const ChunkCoord& o) const { return x == o.x && z == o.z; }
-    bool operator!=(const ChunkCoord& o) const { return !(*this == o); }
+    bool operator==(const ChunkCoord &o) const { return x == o.x && z == o.z; }
+    bool operator!=(const ChunkCoord &o) const { return !(*this == o); }
 };
 
-enum class PropType { Peak, Pine, Pagoda, FloatingRock, Lantern };
+enum class PropType
+{
+    Peak,
+    Pine,
+    Pagoda,
+    FloatingRock,
+    Lantern
+};
 
-struct Prop {
+struct Prop
+{
     PropType type;
     glm::vec3 position;
     float yawRadians;
@@ -26,15 +35,17 @@ struct Prop {
 
 uint32_t hashChunk(int x, int z, uint32_t seed);
 
-class ChunkManager {
+class ChunkManager
+{
 public:
     explicit ChunkManager(float chunkSize = 400.0f, int radius = 6, uint32_t seed = 1337u);
 
     // Call every frame. Returns true when the set of active chunks changed.
-    bool update(const glm::vec3& cameraPosition);
+    bool update(const glm::vec3 &cameraPosition);
 
-    ChunkCoord chunkOf(const glm::vec3& worldPosition) const;
-    const std::vector<ChunkCoord>& activeChunks() const { return active_; }
+    ChunkCoord chunkOf(const glm::vec3 &worldPosition) const;
+    const std::vector<ChunkCoord> &activeChunks() const { return active_; }
+    const std::vector<Prop> &activeProps() const { return activeProps_; }
 
     // Deterministic contents of one chunk (positions are in world space).
     std::vector<Prop> generateProps(ChunkCoord chunk) const;
@@ -48,4 +59,5 @@ private:
     bool hasCenter_ = false;
     ChunkCoord center_{};
     std::vector<ChunkCoord> active_;
+    std::vector<Prop> activeProps_;
 };

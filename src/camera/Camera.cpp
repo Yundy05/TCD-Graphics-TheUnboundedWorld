@@ -44,19 +44,6 @@ void Camera::update(GLFWwindow *window, float dt)
         dragging_ = false;
     }
 
-    // --- Keyboard turning (still available) ---
-    if (down(GLFW_KEY_LEFT))
-        yawDeg -= turnSpeed * dt;
-    if (down(GLFW_KEY_RIGHT))
-        yawDeg += turnSpeed * dt;
-    if (down(GLFW_KEY_I))
-        pitchDeg += turnSpeed * dt;
-    if (down(GLFW_KEY_K))
-        pitchDeg -= turnSpeed * dt;
-
-    pitchDeg = std::clamp(pitchDeg, -89.0f, 89.0f);
-    yawDeg = std::fmod(yawDeg, 360.0f); // keep the angle small over long sessions
-
     // --- Movement ---
     const glm::vec3 fwd = forward();
     const glm::vec3 right = glm::normalize(glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)));

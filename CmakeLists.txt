@@ -27,6 +27,7 @@ add_executable(boundless_dao
   src/render/Ground.cpp
   src/render/Mesh.cpp
   src/render/PropRenderer.cpp
+  src/world/WorldRenderer.cpp
 )
 
 target_include_directories(boundless_dao PRIVATE src)

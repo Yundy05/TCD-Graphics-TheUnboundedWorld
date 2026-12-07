@@ -2,22 +2,33 @@
 
 #include <cmath>
 
-namespace {
-struct Rng {
-    uint32_t state;
-    explicit Rng(uint32_t seed) : state(seed != 0 ? seed : 0x9E3779B9u) {}
-    uint32_t next() {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        return state;
-    }
-    float uniform() { return static_cast<float>(next() >> 8) * (1.0f / 16777216.0f); }  // [0,1)
-    float range(float a, float b) { return a + (b - a) * uniform(); }
-};
-}  // namespace
+namespace
+{
+    struct Rng
+    {
+        uint32_t state;
+        explicit Rng(uint32_t seed) : state(seed != 0 ? seed : 0x9E3779B9u) {}
+        uint32_t next()
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return state;
+        }
+        float uniform() { return static_cast<float>(next() >> 8) * (1.0f / 16777216.0f); } // [0,1)
+        float range(float a, float b) { return a + (b - a) * uniform(); }
+    };
 
-uint32_t hashChunk(int x, int z, uint32_t seed) {
+    // Tuning knobs for prop placement
+    constexpr int kGrid = 4;               // small-prop slots per chunk side (4 -> 16 slots)
+    constexpr float kSmallChance = 0.20f;  // chance a slot gets a small prop
+    constexpr float kPeakChance = 0.30f;   // chance a chunk has a peak landmark
+    constexpr float kPagodaChance = 0.15f; // chance a chunk has a pagoda landmark
+
+} // namespace
+
+uint32_t hashChunk(int x, int z, uint32_t seed)
+{
     uint32_t h = seed;
     h ^= static_cast<uint32_t>(x) * 0x85EBCA6Bu;
     h = (h << 13) | (h >> 19);
@@ -34,49 +45,119 @@ uint32_t hashChunk(int x, int z, uint32_t seed) {
 ChunkManager::ChunkManager(float chunkSize, int radius, uint32_t seed)
     : chunkSize_(chunkSize), radius_(radius), seed_(seed) {}
 
-ChunkCoord ChunkManager::chunkOf(const glm::vec3& p) const {
+ChunkCoord ChunkManager::chunkOf(const glm::vec3 &p) const
+{
     return {static_cast<int>(std::floor(p.x / chunkSize_)),
             static_cast<int>(std::floor(p.z / chunkSize_))};
 }
 
-bool ChunkManager::update(const glm::vec3& cameraPosition) {
+bool ChunkManager::update(const glm::vec3 &cameraPosition)
+{
     const ChunkCoord c = chunkOf(cameraPosition);
-    if (hasCenter_ && c == center_) return false;
+    if (hasCenter_ && c == center_)
+        return false;
 
     hasCenter_ = true;
     center_ = c;
     active_.clear();
     for (int dz = -radius_; dz <= radius_; ++dz)
         for (int dx = -radius_; dx <= radius_; ++dx)
-            if (dx * dx + dz * dz <= radius_ * radius_) active_.push_back({c.x + dx, c.z + dz});
+            if (dx * dx + dz * dz <= radius_ * radius_)
+                active_.push_back({c.x + dx, c.z + dz});
+
+    // Regenerate props only when the camera crosses into a new chunk
+    activeProps_.clear();
+    for (const ChunkCoord &chunk : active_)
+    {
+        const std::vector<Prop> props = generateProps(chunk);
+        activeProps_.insert(activeProps_.end(), props.begin(), props.end());
+    }
+
     return true;
 }
 
-std::vector<Prop> ChunkManager::generateProps(ChunkCoord chunk) const {
+std::vector<Prop> ChunkManager::generateProps(ChunkCoord chunk) const
+{
     Rng rng(hashChunk(chunk.x, chunk.z, seed_));
     std::vector<Prop> props;
 
     const float x0 = chunk.x * chunkSize_;
     const float z0 = chunk.z * chunkSize_;
-    const int count = 3 + static_cast<int>(rng.uniform() * 6.0f);  // 3..8 props
+    const float half = chunkSize_ * 0.5f;
 
-    for (int i = 0; i < count; ++i) {
+    // ---- 1. At most one large landmark, kept near the middle of the chunk ----
+    bool hasLandmark = false;
+    glm::vec3 landmarkPos(0.0f);
+    float clearRadius = 0.0f;
+
+    const float r = rng.uniform();
+    if (r < kPeakChance + kPagodaChance)
+    {
         Prop p;
-        const float r = rng.uniform();
-        if (r < 0.15f) p.type = PropType::Peak;
-        else if (r < 0.55f) p.type = PropType::Pine;
-        else if (r < 0.70f) p.type = PropType::Pagoda;
-        else if (r < 0.90f) p.type = PropType::FloatingRock;
-        else p.type = PropType::Lantern;
-
-        float height = 0.0f;
-        if (p.type == PropType::FloatingRock) height = rng.range(40.0f, 180.0f);
-        if (p.type == PropType::Lantern) height = rng.range(5.0f, 30.0f);
-
-        p.position = glm::vec3(x0 + rng.uniform() * chunkSize_, height, z0 + rng.uniform() * chunkSize_);
+        p.position = glm::vec3(x0 + half + rng.range(-0.25f * chunkSize_, 0.25f * chunkSize_), 0.0f,
+                               z0 + half + rng.range(-0.25f * chunkSize_, 0.25f * chunkSize_));
         p.yawRadians = rng.range(0.0f, 6.2831853f);
-        p.scale = (p.type == PropType::Peak) ? rng.range(2.0f, 5.0f) : rng.range(0.7f, 1.6f);
+        if (r < kPeakChance)
+        {
+            p.type = PropType::Peak;
+            p.scale = rng.range(1.5f, 3.0f);
+            clearRadius = 30.0f * p.scale + 30.0f; // base radius + margin
+        }
+        else
+        {
+            p.type = PropType::Pagoda;
+            p.scale = rng.range(1.2f, 2.0f);
+            clearRadius = 25.0f * p.scale + 25.0f;
+        }
+        landmarkPos = p.position;
+        hasLandmark = true;
         props.push_back(p);
+    }
+
+    // ---- 2. Small props on a jittered grid: at most one per slot ----
+    const float cell = chunkSize_ / kGrid;
+    for (int gz = 0; gz < kGrid; ++gz)
+    {
+        for (int gx = 0; gx < kGrid; ++gx)
+        {
+            if (rng.uniform() > kSmallChance)
+                continue;
+
+            const float px = x0 + (gx + 0.5f) * cell + rng.range(-0.35f * cell, 0.35f * cell);
+            const float pz = z0 + (gz + 0.5f) * cell + rng.range(-0.35f * cell, 0.35f * cell);
+
+            if (hasLandmark)
+            {
+                const float dx = px - landmarkPos.x;
+                const float dz = pz - landmarkPos.z;
+                if (dx * dx + dz * dz < clearRadius * clearRadius)
+                    continue;
+            }
+
+            Prop p;
+            p.position = glm::vec3(px, 0.0f, pz);
+            p.yawRadians = rng.range(0.0f, 6.2831853f);
+
+            const float t = rng.uniform();
+            if (t < 0.70f)
+            {
+                p.type = PropType::Pine;
+                p.scale = rng.range(0.7f, 1.6f);
+            }
+            else if (t < 0.85f)
+            {
+                p.type = PropType::FloatingRock;
+                p.scale = rng.range(0.7f, 1.6f);
+                p.position.y = rng.range(40.0f, 180.0f);
+            }
+            else
+            {
+                p.type = PropType::Lantern;
+                p.scale = rng.range(0.7f, 1.6f);
+                p.position.y = rng.range(5.0f, 30.0f);
+            }
+            props.push_back(p);
+        }
     }
     return props;
 }
