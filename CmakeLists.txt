@@ -1,0 +1,72 @@
+cmake_minimum_required(VERSION 3.16)
+project(BoundlessDao LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Release by default: the ray tracer needs optimisation (see project guideline Q3)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+include(FetchContent)
+
+# ---- GLFW ---------------------------------------------------------------
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(glfw GIT_REPOSITORY https://github.com/glfw/glfw.git GIT_TAG 3.4)
+
+# ---- GLM ----------------------------------------------------------------
+FetchContent_Declare(glm GIT_REPOSITORY https://github.com/g-truc/glm.git GIT_TAG 1.0.1)
+
+# ---- tinygltf (also provides stb_image.h / stb_image_write.h / json.hpp) --
+set(TINYGLTF_HEADER_ONLY ON CACHE BOOL "" FORCE)
+set(TINYGLTF_INSTALL OFF CACHE BOOL "" FORCE)
+set(TINYGLTF_BUILD_LOADER_EXAMPLE OFF CACHE BOOL "" FORCE)
+set(TINYGLTF_BUILD_GL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(TINYGLTF_BUILD_VALIDATOR_EXAMPLE OFF CACHE BOOL "" FORCE)
+set(TINYGLTF_BUILD_BUILDER_EXAMPLE OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(tinygltf GIT_REPOSITORY https://github.com/syoyo/tinygltf.git GIT_TAG v2.9.3)
+
+FetchContent_MakeAvailable(glfw glm tinygltf)
+
+# ---- glad (copied from your lab framework, see external/README.md) -------
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/external/glad/src/gl.c")
+  message(FATAL_ERROR
+    "glad is missing. Copy include/glad, include/KHR and src/gl.c from your lab framework "
+    "into external/glad/ (see external/README.md).")
+endif()
+add_library(glad STATIC external/glad/src/gl.c)
+target_include_directories(glad PUBLIC external/glad/include)
+target_link_libraries(glad PUBLIC ${CMAKE_DL_LIBS})
+
+find_package(Threads REQUIRED)  # CPU ray tracing worker threads
+
+# ---- Application --------------------------------------------------------
+add_executable(boundless_dao
+  src/main.cpp
+  src/camera/Camera.cpp
+  src/world/ChunkManager.cpp
+  src/character/Character.cpp
+  src/render/shader.cpp
+  src/render/BloomPass.cpp
+  src/render/SSAOPass.cpp
+  src/render/third_party_impl.cpp
+  src/raytrace/RayTracer.cpp
+)
+
+target_include_directories(boundless_dao PRIVATE src ${tinygltf_SOURCE_DIR})
+target_link_libraries(boundless_dao PRIVATE glad glfw glm::glm Threads::Threads)
+
+target_compile_definitions(boundless_dao PRIVATE
+  GLM_ENABLE_EXPERIMENTAL
+  DAO_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
+  DAO_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders")
+
+if(MSVC)
+  target_compile_options(boundless_dao PRIVATE /W3)
+else()
+  target_compile_options(boundless_dao PRIVATE -Wall -Wextra)
+endif()

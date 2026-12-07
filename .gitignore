@@ -1,0 +1,11 @@
+build/
+out/
+cmake-build-*/
+.vs/
+.vscode/
+.idea/
+*.user
+CMakeUserPresets.json
+*.zip
+*.mp4
+.DS_Store
