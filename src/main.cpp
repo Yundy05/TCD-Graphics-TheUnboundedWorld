@@ -17,6 +17,8 @@
 #include "render/Mesh.h"
 #include "render/PropRenderer.h"
 #include "world/WorldRenderer.h"
+#include "render/Sky.h"
+#include "character/Character.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -80,9 +82,32 @@ int main()
     WorldRenderer worldRenderer;
     worldRenderer.init();
 
+    Sky sky;
+    if (!sky.init(std::string(DAO_SHADER_DIR) + "/world/sky.vert",
+                  std::string(DAO_SHADER_DIR) + "/world/sky.frag"))
+    {
+        glfwTerminate();
+        return -1;
+    }
+
+    const glm::vec3 sunDirection = glm::normalize(glm::vec3(-0.5f, -0.4f, -0.5f));
+    props.sunDirection = sunDirection;
+    sky.sunDirection = sunDirection;
+
+    Character bot;
+    bot.sunDirection = sunDirection;
+    if (!bot.load(std::string(DAO_ASSET_DIR) + "/models/bot/bot.gltf",
+                  std::string(DAO_SHADER_DIR) + "/character/char.vert",
+                  std::string(DAO_SHADER_DIR) + "/world/prop.frag"))
+    {
+        std::cerr << "Character failed to load; continuing without it." << std::endl;
+    }
+
     double lastTime = glfwGetTime();
     double fpsTimer = 0.0;
     unsigned long frames = 0;
+
+    float animTime = 0.0f;
 
     while (!glfwWindowShouldClose(window))
     {
@@ -92,6 +117,9 @@ int main()
 
         camera.update(window, dt);
         world.update(camera.position);
+
+        animTime += dt * 2.0f; // animation speed
+        bot.update(animTime);
 
         int fbW = 0, fbH = 0;
         glfwGetFramebufferSize(window, &fbW, &fbH);
@@ -103,14 +131,15 @@ int main()
                                                 config::kZNear, config::kZFar);
         const glm::mat4 viewProj = proj * camera.view();
 
+        sky.render(viewProj, camera.position);
         ground.render(viewProj, camera.position);
         props.begin(viewProj, camera.position);
         worldRenderer.render(props, world.activeProps());
+        bot.render(viewProj, camera.position);
 
-        // TODO Phase 2: for each chunk in world.activeChunks() draw world.generateProps(chunk)
         // TODO Phase 1: character.update(time); character.render(viewProj);
 
-        // FPS in the title (required by guideline Q1: min 15 FPS)
+        // FPS in the title
         ++frames;
         fpsTimer += dt;
         if (fpsTimer > 2.0)
@@ -132,6 +161,9 @@ int main()
     props.cleanup();
 
     ground.cleanup();
+    sky.cleanup();
+
+    bot.cleanup();
 
     glfwTerminate();
     return 0;

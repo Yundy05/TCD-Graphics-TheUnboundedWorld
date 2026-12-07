@@ -1,15 +1,36 @@
 #pragma once
 #include <glm/glm.hpp>
+
+#include <memory>
 #include <string>
 
-// TODO (Phase 1): port `MyBot` from reference_labs/lab4_character.cpp:
-//   glTF loading, VAO/VBO binding, prepareSkinning, updateAnimation, updateSkinning, render.
-// Use shaders/character/bot.vert and bot.frag. Do NOT define TINYGLTF_IMPLEMENTATION here:
-// it is defined once in src/render/third_party_impl.cpp.
-class Character {
+// Skinned, animated glTF character (ported from Lab 4).
+class Character
+{
 public:
-    bool load(const std::string& gltfPath);
-    void update(float timeSeconds);
-    void render(const glm::mat4& viewProjection);
+    Character();
+    ~Character();
+
+    bool load(const std::string &gltfPath, const std::string &vertPath, const std::string &fragPath);
+    void update(float animationTime);
+    void render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos);
     void cleanup();
+
+    // Placement in the world
+    glm::vec3 position{0.0f, -16.41f, 120.0f};
+    float yawRadians = 0.0f; // rotation around the Y axis
+    float uniformScale = 0.5f;
+    bool inPlace = true; // remove the clip's root motion (run on the spot)
+
+    // Look (match the world's lighting)
+    glm::vec3 colour{0.80f, 0.78f, 0.72f};
+    glm::vec3 sunDirection{-0.5f, -0.4f, -0.5f};
+    glm::vec3 fogColor{0.72f, 0.80f, 0.86f};
+    float fogStart = 800.0f;
+    float fogEnd = 2400.0f;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    bool loaded_ = false;
 };

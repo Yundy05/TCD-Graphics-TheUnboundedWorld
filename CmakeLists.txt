@@ -24,10 +24,12 @@ add_executable(boundless_dao
   src/render/BloomPass.cpp
   src/render/SSAOPass.cpp
   src/raytrace/RayTracer.cpp
+  src/render/third_party_impl.cpp
   src/render/Ground.cpp
   src/render/Mesh.cpp
   src/render/PropRenderer.cpp
   src/world/WorldRenderer.cpp
+  src/render/Sky.cpp
 )
 
 target_include_directories(boundless_dao PRIVATE src)
@@ -39,6 +41,12 @@ target_link_libraries(boundless_dao PRIVATE
 target_compile_definitions(boundless_dao PRIVATE
   DAO_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
   DAO_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders")
+
+  target_compile_definitions(boundless_dao PRIVATE
+  DAO_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
+  DAO_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders"
+  TINYGLTF_NO_STB_IMAGE_WRITE)
+
 
 if(MSVC)
   target_compile_options(boundless_dao PRIVATE /W3)
