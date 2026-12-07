@@ -1,0 +1,35 @@
+#pragma once
+#include <glad/gl.h>
+#include <glm/glm.hpp>
+
+#include <string>
+
+// An endless-looking ground plane: one large quad that follows the camera in
+// whole-tile steps, with a world-space checker pattern and distance fog.
+class Ground {
+public:
+    bool init(const std::string& vertPath, const std::string& fragPath);
+    void render(const glm::mat4& viewProj, const glm::vec3& cameraPos);
+    void cleanup();
+
+    float tileSize = 50.0f;
+    float halfSize = 2800.0f;   // keep below the camera far plane (3000)
+    float fogStart = 800.0f;
+    float fogEnd = 2400.0f;
+    glm::vec3 fogColor{0.72f, 0.80f, 0.86f};   // must match glClearColor in main.cpp
+
+private:
+    GLuint program_ = 0;
+    GLuint vao_ = 0;
+    GLuint vbo_ = 0;
+    GLuint ebo_ = 0;
+
+    GLint vpLoc_ = -1;
+    GLint centreLoc_ = -1;
+    GLint halfSizeLoc_ = -1;
+    GLint cameraPosLoc_ = -1;
+    GLint fogColorLoc_ = -1;
+    GLint tileSizeLoc_ = -1;
+    GLint fogStartLoc_ = -1;
+    GLint fogEndLoc_ = -1;
+};

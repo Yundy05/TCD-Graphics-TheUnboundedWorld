@@ -13,6 +13,8 @@
 #include "camera/Camera.h"
 #include "world/ChunkManager.h"
 
+#include "render/Ground.h"
+
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
@@ -56,6 +58,14 @@ int main()
     Camera camera;
     ChunkManager world;
 
+    Ground ground;
+    if (!ground.init(std::string(DAO_SHADER_DIR) + "/world/ground.vert",
+                     std::string(DAO_SHADER_DIR) + "/world/ground.frag"))
+    {
+        glfwTerminate();
+        return -1;
+    }
+
     double lastTime = glfwGetTime();
     double fpsTimer = 0.0;
     unsigned long frames = 0;
@@ -78,7 +88,8 @@ int main()
         const glm::mat4 proj = glm::perspective(glm::radians(config::kFoVDegrees), aspect,
                                                 config::kZNear, config::kZFar);
         const glm::mat4 viewProj = proj * camera.view();
-        (void)viewProj; // TODO: pass to world / character renderers
+
+        ground.render(viewProj, camera.position);
 
         // TODO Phase 2: for each chunk in world.activeChunks() draw world.generateProps(chunk)
         // TODO Phase 1: character.update(time); character.render(viewProj);
@@ -99,6 +110,8 @@ int main()
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
+
+    ground.cleanup();
 
     glfwTerminate();
     return 0;
