@@ -13,23 +13,28 @@
 #include "camera/Camera.h"
 #include "world/ChunkManager.h"
 
-static void keyCallback(GLFWwindow* window, int key, int, int action, int) {
-    if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) glfwSetWindowShouldClose(window, GLFW_TRUE);
+static void keyCallback(GLFWwindow *window, int key, int, int action, int)
+{
+    if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
+        glfwSetWindowShouldClose(window, GL_TRUE);
 }
 
-int main() {
-    if (!glfwInit()) {
+int main()
+{
+    if (!glfwInit())
+    {
         std::cerr << "Failed to initialise GLFW." << std::endl;
         return -1;
     }
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);  // macOS
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // macOS
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    GLFWwindow* window = glfwCreateWindow(config::kWindowWidth, config::kWindowHeight,
+    GLFWwindow *window = glfwCreateWindow(config::kWindowWidth, config::kWindowHeight,
                                           "Boundless Dao", nullptr, nullptr);
-    if (!window) {
+    if (!window)
+    {
         std::cerr << "Failed to open a GLFW window." << std::endl;
         glfwTerminate();
         return -1;
@@ -38,12 +43,13 @@ int main() {
     glfwSetInputMode(window, GLFW_STICKY_KEYS, GL_TRUE);
     glfwSetKeyCallback(window, keyCallback);
 
-    if (gladLoadGL(glfwGetProcAddress) == 0) {
+    if (gladLoadGL(glfwGetProcAddress) == 0)
+    {
         std::cerr << "Failed to initialise OpenGL context." << std::endl;
         return -1;
     }
 
-    glClearColor(0.72f, 0.80f, 0.86f, 1.0f);  // pale morning-sky placeholder
+    glClearColor(0.72f, 0.80f, 0.86f, 1.0f); // pale morning-sky placeholder
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
 
@@ -54,7 +60,8 @@ int main() {
     double fpsTimer = 0.0;
     unsigned long frames = 0;
 
-    while (!glfwWindowShouldClose(window)) {
+    while (!glfwWindowShouldClose(window))
+    {
         const double now = glfwGetTime();
         const float dt = static_cast<float>(now - lastTime);
         lastTime = now;
@@ -71,7 +78,7 @@ int main() {
         const glm::mat4 proj = glm::perspective(glm::radians(config::kFoVDegrees), aspect,
                                                 config::kZNear, config::kZFar);
         const glm::mat4 viewProj = proj * camera.view();
-        (void)viewProj;  // TODO: pass to world / character renderers
+        (void)viewProj; // TODO: pass to world / character renderers
 
         // TODO Phase 2: for each chunk in world.activeChunks() draw world.generateProps(chunk)
         // TODO Phase 1: character.update(time); character.render(viewProj);
@@ -79,7 +86,8 @@ int main() {
         // FPS in the title (required by guideline Q1: min 15 FPS)
         ++frames;
         fpsTimer += dt;
-        if (fpsTimer > 2.0) {
+        if (fpsTimer > 2.0)
+        {
             std::ostringstream title;
             title << std::fixed << std::setprecision(2) << "Boundless Dao | FPS: "
                   << frames / fpsTimer << " | chunks: " << world.activeChunks().size();
