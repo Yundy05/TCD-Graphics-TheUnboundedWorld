@@ -14,7 +14,7 @@ public:
     ~Character();
 
     bool load(const std::string &gltfPath, const std::string &vertPath, const std::string &fragPath);
-    void update(float animationTime);
+    void update(float animationTime, float dt, bool moving);
     void render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos);
     void cleanup();
 
@@ -34,6 +34,8 @@ public:
     bool loadDepthShader(const std::string &vertPath, const std::string &fragPath);
     void renderDepth(const glm::mat4 &lightVP);
     const ShadowMap *shadow = nullptr;
+    float jumpWeight = 0.0f; // 0..1: how much of the jump pose to show (set by FollowCamera)
+    float jumpRise = 0.0f;   // +1 rising ... -1 falling
 
 private:
     struct Impl;

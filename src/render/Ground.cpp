@@ -24,6 +24,7 @@ bool Ground::init(const std::string &vertPath, const std::string &fragPath)
     fogStartLoc_ = glGetUniformLocation(program_, "fogStart");
     fogEndLoc_ = glGetUniformLocation(program_, "fogEnd");
     sunLoc_ = glGetUniformLocation(program_, "sunDirection");
+    texLoc_ = glGetUniformLocation(program_, "groundTex");
 
     // Unit quad in the XZ plane, wound counter-clockwise when seen from above (+Y)
     const GLfloat vertices[] = {
@@ -70,6 +71,9 @@ void Ground::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     glUseProgram(program_);
     if (shadow)
         shadow->apply(program_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glUniform1i(texLoc_, 0);
     glUniformMatrix4fv(vpLoc_, 1, GL_FALSE, &viewProj[0][0]);
     glUniform3fv(centreLoc_, 1, &centre[0]);
     glUniform1f(halfSizeLoc_, halfSize);

@@ -8,9 +8,11 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <cmath>
 
 #include "app/Config.h"
 #include "camera/Camera.h"
+#include "camera/FollowCamera.h"
 #include "world/ChunkManager.h"
 
 #include "render/Ground.h"
@@ -20,6 +22,7 @@
 #include "render/Sky.h"
 #include "character/Character.h"
 #include "render/ShadowMap.h"
+#include "render/Texture.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -50,6 +53,7 @@ int main()
     glfwMakeContextCurrent(window);
     glfwSetInputMode(window, GLFW_STICKY_KEYS, GL_TRUE);
     glfwSetKeyCallback(window, keyCallback);
+    glfwSetScrollCallback(window, FollowCamera::scrollCallback);
 
     if (gladLoadGL(glfwGetProcAddress) == 0)
     {
@@ -61,7 +65,7 @@ int main()
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
 
-    Camera camera;
+    FollowCamera camera;
     ChunkManager world(400.0f, 7);
 
     Ground ground;
@@ -71,6 +75,14 @@ int main()
         glfwTerminate();
         return -1;
     }
+
+    const GLuint grassTexture = loadTexture2D(std::string(DAO_ASSET_DIR) + "/textures/ground_grass.jpg");
+    if (!grassTexture)
+    {
+        glfwTerminate();
+        return -1;
+    }
+    ground.texture = grassTexture;
 
     PropRenderer props;
     if (!props.init(std::string(DAO_SHADER_DIR) + "/world/prop.vert",
@@ -132,11 +144,13 @@ int main()
         const float dt = static_cast<float>(now - lastTime);
         lastTime = now;
 
-        camera.update(window, dt);
+        // Input moves the bot and positions the camera; the return value is the bot's speed
+        const float moveSpeed = camera.update(window, dt, bot);
         world.update(camera.position);
 
-        animTime += dt * 2.0f; // animation speed
-        bot.update(animTime);
+        // Legs only animate while moving; playback rate scales with speed so feet match the ground
+        animTime += dt * 2.0f * (moveSpeed / camera.walkSpeed);
+        bot.update(animTime, dt, moveSpeed > 0.01f);
 
         // Shadow box: big, and shifted ahead of the camera so most coverage is in view
         const glm::mat4 viewMat = camera.view();
@@ -144,7 +158,7 @@ int main()
         fwd.y = 0.0f;
         fwd = glm::length(fwd) > 1e-4f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, -1.0f);
 
-        const float shadowRadius = 1000.0f;
+        const float shadowRadius = 800.0f;
         const glm::vec3 shadowFocus(camera.position.x + fwd.x * shadowRadius * 0.5f, 0.0f,
                                     camera.position.z + fwd.z * shadowRadius * 0.5f);
         shadow.update(shadowFocus, sunDirection, shadowRadius);
@@ -200,6 +214,8 @@ int main()
 
     bot.cleanup();
     shadow.cleanup();
+
+    glDeleteTextures(1, &grassTexture);
 
     glfwTerminate();
     return 0;

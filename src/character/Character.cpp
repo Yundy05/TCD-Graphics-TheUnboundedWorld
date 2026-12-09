@@ -27,6 +27,29 @@ struct Character::Impl
     int rootMotionNode = -1;
     bool removeRootMotion = true;
 
+    // Heading the clip turns through over one loop: yaw(t) = rootYaw0 + rootYawTotal * t / duration
+    float rootYaw0 = 0.0f;
+    float rootYawTotal = 0.0f;
+    // Pose blending (running <-> idle)
+    struct NodePose
+    {
+        glm::vec3 t = glm::vec3(0.0f);
+        glm::quat r = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        glm::vec3 s = glm::vec3(1.0f);
+    };
+    float runWeight = 0.0f; // 0 = idle, 1 = running
+    float idleClock = 0.0f;
+    std::vector<int> parent;        // parent node of each node (-1 for none)
+    std::vector<NodePose> idleBase; // the custom standing pose
+    float armBackDeg = 30.0f;       // how far the elbows swing behind the body
+    int spineNode = -1, leftFootNode = -1, rightFootNode = -1;
+    // Jump pose
+    std::vector<NodePose> restPose;
+    float hipsOffsetY = 0.0f;
+    float jumpWeight = 0.0f, jumpRise = 0.0f;
+    int jLUpLeg = -1, jLLeg = -1, jRUpLeg = -1, jRLeg = -1;
+    int jLArm = -1, jLFore = -1, jRArm = -1, jRFore = -1;
+
     GLuint programID = 0;
     GLuint depthProgram = 0;
     GLint depthVpLoc = -1, depthModelLoc = -1, depthJointLoc = -1;
@@ -257,81 +280,6 @@ struct Character::Impl
         }
         return result;
     }
-
-    void updateAnimation(const tinygltf::Model &model, const tinygltf::Animation &anim,
-                         const AnimationObject &animationObject, float time,
-                         std::vector<glm::mat4> &nodeTransforms)
-    {
-        // There are many channels so we have to accumulate the transforms
-        for (const auto &channel : anim.channels)
-        {
-            int targetNodeIndex = channel.target_node;
-            const auto &sampler = anim.samplers[channel.sampler];
-
-            const tinygltf::Accessor &outputAccessor = model.accessors[sampler.output];
-            const tinygltf::BufferView &outputBufferView = model.bufferViews[outputAccessor.bufferView];
-            const tinygltf::Buffer &outputBuffer = model.buffers[outputBufferView.buffer];
-
-            // Current animation time (wrap if necessary)
-            const std::vector<float> &times = animationObject.samplers[channel.sampler].input;
-            float animationTime = fmod(time, times.back());
-
-            nodeTransforms.resize(model.nodes.size(), glm::mat4(1.0f));
-            int keyframeIndex = findKeyframeIndex(times, animationTime);
-
-            const unsigned char *outputPtr = &outputBuffer.data[outputBufferView.byteOffset + outputAccessor.byteOffset];
-            const float *outputBuf = reinterpret_cast<const float *>(outputPtr);
-
-            float t0 = times[keyframeIndex];
-            float t1 = times[keyframeIndex + 1];
-
-            float interpolationFactor = (animationTime - t0) / (t1 - t0);
-            interpolationFactor = glm::clamp(interpolationFactor, 0.0f, 1.0f);
-
-            if (sampler.interpolation == "STEP")
-            {
-                interpolationFactor = 0.0f;
-            }
-
-            if (channel.target_path == "translation")
-            {
-                glm::vec3 translation0, translation1;
-                memcpy(&translation0, outputPtr + keyframeIndex * 3 * sizeof(float), 3 * sizeof(float));
-                memcpy(&translation1, outputPtr + (keyframeIndex + 1) * 3 * sizeof(float), 3 * sizeof(float));
-
-                glm::vec3 translation = glm::mix(translation0, translation1, interpolationFactor);
-                if (removeRootMotion && targetNodeIndex == rootMotionNode)
-                {
-                    translation.x = translation0.x - (translation0.x - outputBuf[0]);
-                    translation.z = translation0.z - (translation0.z - outputBuf[2]);
-                }
-
-                nodeTransforms[targetNodeIndex] = glm::translate(nodeTransforms[targetNodeIndex], translation);
-            }
-            else if (channel.target_path == "rotation")
-            {
-                const float *q0 = outputBuf + keyframeIndex * 4;
-                const float *q1 = outputBuf + (keyframeIndex + 1) * 4;
-
-                // glTF stores x, y, z, w; glm::quat's constructor takes w, x, y, z
-                glm::quat rotation0 = glm::quat(q0[3], q0[0], q0[1], q0[2]);
-                glm::quat rotation1 = glm::quat(q1[3], q1[0], q1[1], q1[2]);
-
-                glm::quat rotation = glm::slerp(rotation0, rotation1, interpolationFactor);
-                nodeTransforms[targetNodeIndex] *= glm::mat4_cast(rotation);
-            }
-            else if (channel.target_path == "scale")
-            {
-                glm::vec3 scale0, scale1;
-                memcpy(&scale0, outputPtr + keyframeIndex * 3 * sizeof(float), 3 * sizeof(float));
-                memcpy(&scale1, outputPtr + (keyframeIndex + 1) * 3 * sizeof(float), 3 * sizeof(float));
-
-                glm::vec3 scale = glm::mix(scale0, scale1, interpolationFactor);
-                nodeTransforms[targetNodeIndex] = glm::scale(nodeTransforms[targetNodeIndex], scale);
-            }
-        }
-    }
-
     void updateSkinning(const std::vector<glm::mat4> &nodeTransforms)
     {
         for (size_t i = 0; i < model.skins.size(); ++i)
@@ -358,18 +306,320 @@ struct Character::Impl
         }
     }
 
-    void update(float time)
+    // Samples the clip at `time` into per-node translation/rotation/scale
+    void samplePose(float time, std::vector<NodePose> &pose)
     {
-        if (model.animations.empty() || model.skins.empty())
+        const tinygltf::Animation &anim = model.animations[0];
+        const AnimationObject &animationObject = animationObjects[0];
+        pose.assign(model.nodes.size(), NodePose());
+
+        for (const auto &channel : anim.channels)
         {
-            return;
+            const int node = channel.target_node;
+            const auto &sampler = anim.samplers[channel.sampler];
+
+            const tinygltf::Accessor &outputAccessor = model.accessors[sampler.output];
+            const tinygltf::BufferView &outputBufferView = model.bufferViews[outputAccessor.bufferView];
+            const tinygltf::Buffer &outputBuffer = model.buffers[outputBufferView.buffer];
+
+            const std::vector<float> &times = animationObject.samplers[channel.sampler].input;
+            const float animationTime = std::fmod(time, times.back());
+            const int k = findKeyframeIndex(times, animationTime);
+
+            const unsigned char *outputPtr = &outputBuffer.data[outputBufferView.byteOffset + outputAccessor.byteOffset];
+            const float *outputBuf = reinterpret_cast<const float *>(outputPtr);
+
+            float f = (animationTime - times[k]) / (times[k + 1] - times[k]);
+            f = glm::clamp(f, 0.0f, 1.0f);
+            if (sampler.interpolation == "STEP")
+                f = 0.0f;
+
+            if (channel.target_path == "translation")
+            {
+                glm::vec3 t0, t1;
+                memcpy(&t0, outputPtr + k * 3 * sizeof(float), 3 * sizeof(float));
+                memcpy(&t1, outputPtr + (k + 1) * 3 * sizeof(float), 3 * sizeof(float));
+                glm::vec3 t = glm::mix(t0, t1, f);
+                if (removeRootMotion && node == rootMotionNode)
+                {
+                    // Pin the root over the model's origin (its rest X/Z)
+                    const tinygltf::Node &rootNode = model.nodes[rootMotionNode];
+                    t.x = rootNode.translation.size() == 3 ? static_cast<float>(rootNode.translation[0]) : 0.0f;
+                    t.z = rootNode.translation.size() == 3 ? static_cast<float>(rootNode.translation[2]) : 0.0f;
+                }
+                pose[node].t = t;
+            }
+            else if (channel.target_path == "rotation")
+            {
+                const float *q0 = outputBuf + k * 4;
+                const float *q1 = outputBuf + (k + 1) * 4;
+                // glTF stores x, y, z, w; glm::quat takes w, x, y, z
+                glm::quat r = glm::slerp(glm::quat(q0[3], q0[0], q0[1], q0[2]),
+                                         glm::quat(q1[3], q1[0], q1[1], q1[2]), f);
+                if (removeRootMotion && node == rootMotionNode)
+                {
+                    // Remove the heading (turn about the vertical axis)
+                    const glm::vec3 fwd = r * glm::vec3(0.0f, 0.0f, 1.0f);
+                    r = glm::angleAxis(-std::atan2(fwd.x, fwd.z), glm::vec3(0.0f, 1.0f, 0.0f)) * r;
+                    // Remove the sideways lean (the jog banks into its circle); forward lean stays
+                    const glm::vec3 up = r * glm::vec3(0.0f, 1.0f, 0.0f);
+                    r = glm::angleAxis(std::atan2(up.x, up.y), glm::vec3(0.0f, 0.0f, 1.0f)) * r;
+                }
+                pose[node].r = r;
+            }
+            else if (channel.target_path == "scale")
+            {
+                glm::vec3 s0, s1;
+                memcpy(&s0, outputPtr + k * 3 * sizeof(float), 3 * sizeof(float));
+                memcpy(&s1, outputPtr + (k + 1) * 3 * sizeof(float), 3 * sizeof(float));
+                pose[node].s = glm::mix(s0, s1, f);
+            }
+        }
+    }
+
+    void poseToTransforms(const std::vector<NodePose> &pose, std::vector<glm::mat4> &out)
+    {
+        out.resize(pose.size());
+        for (size_t i = 0; i < pose.size(); ++i)
+        {
+            out[i] = glm::translate(glm::mat4(1.0f), pose[i].t) * glm::mat4_cast(pose[i].r) *
+                     glm::scale(glm::mat4(1.0f), pose[i].s);
+        }
+    }
+
+    static glm::quat rotateFromTo(glm::vec3 from, glm::vec3 to)
+    {
+        from = glm::normalize(from);
+        to = glm::normalize(to);
+        const float d = glm::clamp(glm::dot(from, to), -1.0f, 1.0f);
+        if (d > 0.99999f)
+            return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        if (d < -0.99999f)
+            return glm::angleAxis(3.14159265f, glm::vec3(0.0f, 0.0f, 1.0f));
+        return glm::angleAxis(std::acos(d), glm::normalize(glm::cross(from, to)));
+    }
+
+    // Rotation of a node in model space, given the pose's local rotations
+    glm::quat worldRotation(const std::vector<NodePose> &pose, int node)
+    {
+        glm::quat q = pose[node].r;
+        for (int p = parent[node]; p >= 0; p = parent[p])
+            q = pose[p].r * q;
+        return q;
+    }
+
+    // Turns a bone so that its length axis (local +Y) points along worldDir
+    void aimBone(std::vector<NodePose> &pose, int node, const glm::vec3 &worldDir)
+    {
+        const glm::quat P = parent[node] >= 0 ? worldRotation(pose, parent[node]) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        const glm::quat W = P * pose[node].r;
+        const glm::vec3 current = W * glm::vec3(0.0f, 1.0f, 0.0f);
+        pose[node].r = glm::inverse(P) * (rotateFromTo(current, worldDir) * W);
+    }
+
+    // Standing straight with both hands clasped behind the back
+    void buildIdlePose()
+    {
+        const size_t n = model.nodes.size();
+        parent.assign(n, -1);
+        for (size_t i = 0; i < n; ++i)
+            for (int c : model.nodes[i].children)
+                parent[c] = static_cast<int>(i);
+
+        auto find = [&](const char *name)
+        {
+            for (size_t i = 0; i < n; ++i)
+                if (model.nodes[i].name == name)
+                    return static_cast<int>(i);
+            return -1;
+        };
+        spineNode = find("Spine1");
+        leftFootNode = find("LeftFoot");
+        rightFootNode = find("RightFoot");
+        const int lArm = find("LeftArm"), lFore = find("LeftForeArm");
+        const int rArm = find("RightArm"), rFore = find("RightForeArm");
+        const int lHand = find("LeftHand"), lTip = find("L_Wrist_End");
+
+        // Start from the bind pose: upright torso and head, straight legs, flat feet
+        idleBase.assign(n, NodePose());
+        for (size_t i = 0; i < n; ++i)
+        {
+            const tinygltf::Node &nd = model.nodes[i];
+            if (nd.translation.size() == 3)
+                idleBase[i].t = glm::vec3(nd.translation[0], nd.translation[1], nd.translation[2]);
+            if (nd.rotation.size() == 4)
+                idleBase[i].r = glm::quat(nd.rotation[3], nd.rotation[0], nd.rotation[1], nd.rotation[2]);
+            if (nd.scale.size() == 3)
+                idleBase[i].s = glm::vec3(nd.scale[0], nd.scale[1], nd.scale[2]);
         }
 
-        const tinygltf::Animation &animation = model.animations[0];
-        const AnimationObject &animationObject = animationObjects[0];
+        // Arms: upper arms hang down and back; forearms form a V meeting on the spine
+        if (lArm >= 0 && lFore >= 0 && rArm >= 0 && rFore >= 0 && lHand >= 0 && lTip >= 0 && !model.skins.empty())
+        {
+            const float a = glm::radians(armBackDeg);
+            const glm::vec3 upperDir(0.0f, -std::cos(a), -std::sin(a));
+            aimBone(idleBase, lArm, upperDir);
+            aimBone(idleBase, rArm, upperDir);
 
-        std::vector<glm::mat4> nodeTransforms(model.nodes.size(), glm::mat4(1.0f));
-        updateAnimation(model, animation, animationObject, time, nodeTransforms);
+            // Where the elbows ended up (model space)
+            const int rootJoint = model.skins[0].joints[0];
+            std::vector<glm::mat4> local, global(n);
+            poseToTransforms(idleBase, local);
+            computeGlobalNodeTransform(model, local, rootJoint, glm::mat4(1.0f), global);
+            const glm::vec3 elbowL = glm::vec3(global[lFore][3]);
+            const glm::vec3 elbowR = glm::vec3(global[rFore][3]);
+
+            // Forearm length plus (most of) the hand: how far the hand reaches from the elbow
+            const auto &ht = model.nodes[lHand].translation;
+            const auto &tt = model.nodes[lTip].translation;
+            const float handTipFraction = 0.8f; // 0 = wrists meet, 1 = fingertips meet
+            const float reach = glm::length(glm::vec3(ht[0], ht[1], ht[2])) +
+                                handTipFraction * glm::length(glm::vec3(tt[0], tt[1], tt[2]));
+
+            // Meeting point on the centre line, low enough that the reach just touches it
+            const float ex = std::abs(elbowL.x);
+            const float drop = std::sqrt(std::max(reach * reach - ex * ex, 0.0f));
+            const float handStack = 0.4f; // small depth offset so one hand sits over the other
+            const glm::vec3 meetL(0.0f, elbowL.y - drop, elbowL.z - handStack);
+            const glm::vec3 meetR(0.0f, elbowR.y - drop, elbowR.z + handStack);
+
+            aimBone(idleBase, lFore, meetL - elbowL);
+            aimBone(idleBase, rFore, meetR - elbowR);
+        }
+
+        // Lower the hips so the standing feet are at the same height as the running feet
+        if (rootMotionNode >= 0 && leftFootNode >= 0 && rightFootNode >= 0 && !model.skins.empty())
+        {
+            const int rootJoint = model.skins[0].joints[0];
+            const float duration = animationObjects[0].samplers[0].input.back();
+            std::vector<NodePose> pose;
+            std::vector<glm::mat4> local, global(n);
+
+            float runFootY = std::numeric_limits<float>::max();
+            for (int i = 0; i < 120; ++i)
+            {
+                samplePose(duration * static_cast<float>(i) / 120.0f, pose);
+                poseToTransforms(pose, local);
+                computeGlobalNodeTransform(model, local, rootJoint, glm::mat4(1.0f), global);
+                runFootY = std::min(runFootY, std::min(global[leftFootNode][3].y, global[rightFootNode][3].y));
+            }
+            poseToTransforms(idleBase, local);
+            computeGlobalNodeTransform(model, local, rootJoint, glm::mat4(1.0f), global);
+            const float idleFootY = std::min(global[leftFootNode][3].y, global[rightFootNode][3].y);
+            idleBase[rootMotionNode].t.y += runFootY - idleFootY;
+            std::cout << "Idle pose: hips lowered by " << (runFootY - idleFootY) << std::endl;
+        }
+    }
+    void prepareJump()
+    {
+        const size_t n = model.nodes.size();
+        auto find = [&](const char *name)
+        {
+            for (size_t i = 0; i < n; ++i)
+                if (model.nodes[i].name == name)
+                    return static_cast<int>(i);
+            return -1;
+        };
+        jLUpLeg = find("LeftUpLeg");
+        jLLeg = find("LeftLeg");
+        jRUpLeg = find("RightUpLeg");
+        jRLeg = find("RightLeg");
+        jLArm = find("LeftArm");
+        jLFore = find("LeftForeArm");
+        jRArm = find("RightArm");
+        jRFore = find("RightForeArm");
+
+        // The bind pose (T-pose) from the glTF nodes
+        restPose.assign(n, NodePose());
+        for (size_t i = 0; i < n; ++i)
+        {
+            const tinygltf::Node &nd = model.nodes[i];
+            if (nd.translation.size() == 3)
+                restPose[i].t = glm::vec3(nd.translation[0], nd.translation[1], nd.translation[2]);
+            if (nd.rotation.size() == 4)
+                restPose[i].r = glm::quat(nd.rotation[3], nd.rotation[0], nd.rotation[1], nd.rotation[2]);
+            if (nd.scale.size() == 3)
+                restPose[i].s = glm::vec3(nd.scale[0], nd.scale[1], nd.scale[2]);
+        }
+
+        // Same hip height correction the idle pose uses, so his feet leave the ground from the right height
+        hipsOffsetY = 0.0f;
+        if (rootMotionNode >= 0 && idleBase.size() == n)
+            hipsOffsetY = idleBase[rootMotionNode].t.y - restPose[rootMotionNode].t.y;
+    }
+
+    // rise = +1 just after take-off, 0 at the top, -1 about to land
+    void makeJumpPose(float rise, std::vector<NodePose> &pose)
+    {
+        pose = restPose;
+        if (jLUpLeg < 0 || jLLeg < 0 || jRUpLeg < 0 || jRLeg < 0 || jLArm < 0 || jLFore < 0 || jRArm < 0 || jRFore < 0)
+            return;
+        if (rootMotionNode >= 0)
+            pose[rootMotionNode].t.y += hipsOffsetY;
+
+        const float t = glm::clamp(0.5f * (rise + 1.0f), 0.0f, 1.0f); // 1 = rising, 0 = falling
+        auto V = [](float x, float y, float z)
+        { return glm::vec3(x, y, z); };
+        auto dir = [&](const glm::vec3 &falling, const glm::vec3 &rising)
+        { return glm::normalize(glm::mix(falling, rising, t)); };
+
+        // Legs: knees tuck up while rising, legs extend while falling
+        aimBone(pose, jLUpLeg, dir(V(0.15f, -0.98f, 0.10f), V(0.10f, -0.65f, 0.75f)));
+        aimBone(pose, jRUpLeg, dir(V(-0.15f, -0.98f, 0.10f), V(-0.10f, -0.65f, 0.75f)));
+        aimBone(pose, jLLeg, dir(V(0.0f, -1.0f, -0.05f), V(0.0f, -0.55f, -0.83f)));
+        aimBone(pose, jRLeg, dir(V(0.0f, -1.0f, -0.05f), V(0.0f, -0.55f, -0.83f)));
+
+        // Arms: stay bent in the air: elbows swing forward and up while rising,
+        // then drop to the sides with the forearms still raised while falling
+        aimBone(pose, jLArm, dir(V(0.60f, -0.05f, 0.10f), V(0.50f, 0.55f, 0.65f)));
+        aimBone(pose, jRArm, dir(V(-0.60f, -0.05f, 0.10f), V(-0.50f, 0.55f, 0.65f)));
+        aimBone(pose, jLFore, dir(V(0.45f, 0.70f, 0.45f), V(0.15f, 0.90f, 0.40f)));
+        aimBone(pose, jRFore, dir(V(-0.45f, 0.70f, 0.45f), V(-0.15f, 0.90f, 0.40f)));
+    }
+
+    void update(float time, float dt, bool moving)
+    {
+        if (model.animations.empty() || model.skins.empty())
+            return;
+
+        // Ease between idle (0) and running (1) in about 0.17 s
+        const float step = 6.0f * dt;
+        runWeight += glm::clamp((moving ? 1.0f : 0.0f) - runWeight, -step, step);
+        idleClock += dt;
+
+        std::vector<NodePose> runPose;
+        samplePose(time, runPose);
+
+        // Standing pose, with a slight breathing sway in the upper spine
+        std::vector<NodePose> idlePose = (idleBase.size() == runPose.size()) ? idleBase : runPose;
+        if (spineNode >= 0)
+            idlePose[spineNode].r = glm::angleAxis(0.03f * std::sin(idleClock * 2.0f), glm::vec3(1.0f, 0.0f, 0.0f)) * idlePose[spineNode].r;
+
+        std::vector<NodePose> pose(runPose.size());
+        for (size_t i = 0; i < pose.size(); ++i)
+        {
+            pose[i].t = glm::mix(idlePose[i].t, runPose[i].t, runWeight);
+            pose[i].r = glm::slerp(idlePose[i].r, runPose[i].r, runWeight);
+            pose[i].s = glm::mix(idlePose[i].s, runPose[i].s, runWeight);
+        }
+        // Jumping: blend toward the procedural jump pose while airborne
+        if (jumpWeight > 0.001f)
+        {
+            std::vector<NodePose> jumpPose;
+            makeJumpPose(jumpRise, jumpPose);
+            if (jumpPose.size() == pose.size())
+            {
+                for (size_t i = 0; i < pose.size(); ++i)
+                {
+                    pose[i].t = glm::mix(pose[i].t, jumpPose[i].t, jumpWeight);
+                    pose[i].r = glm::slerp(pose[i].r, jumpPose[i].r, jumpWeight);
+                    pose[i].s = glm::mix(pose[i].s, jumpPose[i].s, jumpWeight);
+                }
+            }
+        }
+
+        std::vector<glm::mat4> nodeTransforms;
+        poseToTransforms(pose, nodeTransforms);
         updateSkinning(nodeTransforms);
     }
 
@@ -411,6 +661,53 @@ struct Character::Impl
                           << " (" << model.nodes[channel.target_node].name << ")"
                           << " travel x/y/z = " << range.x << " / " << range.y << " / " << range.z << std::endl;
             }
+        }
+    }
+    // Measures how far the root's heading turns over one loop of the clip
+    void computeRootYawTrend()
+    {
+        rootYaw0 = 0.0f;
+        rootYawTotal = 0.0f;
+        if (rootMotionNode < 0 || model.animations.empty())
+            return;
+
+        const tinygltf::Animation &anim = model.animations[0];
+        for (const auto &channel : anim.channels)
+        {
+            if (channel.target_node != rootMotionNode || channel.target_path != "rotation")
+                continue;
+
+            const auto &sampler = anim.samplers[channel.sampler];
+            const tinygltf::Accessor &acc = model.accessors[sampler.output];
+            const tinygltf::BufferView &bv = model.bufferViews[acc.bufferView];
+            const tinygltf::Buffer &buf = model.buffers[bv.buffer];
+            const float *p = reinterpret_cast<const float *>(&buf.data[bv.byteOffset + acc.byteOffset]);
+
+            float first = 0.0f, prev = 0.0f, unwrapped = 0.0f;
+            for (size_t i = 0; i < acc.count; ++i)
+            {
+                // glTF stores x, y, z, w; glm::quat takes w, x, y, z
+                glm::quat q(p[i * 4 + 3], p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
+                glm::vec3 f = q * glm::vec3(0.0f, 0.0f, 1.0f); // where the body's forward axis points
+                float psi = std::atan2(f.x, f.z);              // heading around the vertical axis
+                if (i == 0)
+                {
+                    first = psi;
+                    unwrapped = psi;
+                }
+                else
+                {
+                    float d = psi - prev;
+                    d = std::atan2(std::sin(d), std::cos(d)); // shortest step, handles wrap-around
+                    unwrapped += d;
+                }
+                prev = psi;
+            }
+            rootYaw0 = first;
+            rootYawTotal = unwrapped - first;
+            std::cout << "Root heading: starts at " << glm::degrees(rootYaw0)
+                      << " deg, turns " << glm::degrees(rootYawTotal) << " deg per loop" << std::endl;
+            return;
         }
     }
 
@@ -614,6 +911,9 @@ bool Character::load(const std::string &gltfPath, const std::string &vertPath, c
     b.skinObjects = b.prepareSkinning(b.model);
     b.animationObjects = b.prepareAnimation(b.model);
     b.findRootMotionNode();
+    b.computeRootYawTrend();
+    b.buildIdlePose();
+    b.prepareJump();
 
     b.programID = LoadShadersFromFile(vertPath.c_str(), fragPath.c_str());
     if (b.programID == 0)
@@ -636,12 +936,14 @@ bool Character::load(const std::string &gltfPath, const std::string &vertPath, c
     return true;
 }
 
-void Character::update(float animationTime)
+void Character::update(float animationTime, float dt, bool moving)
 {
     if (!loaded_)
         return;
     impl_->removeRootMotion = inPlace;
-    impl_->update(animationTime);
+    impl_->jumpWeight = jumpWeight;
+    impl_->jumpRise = jumpRise;
+    impl_->update(animationTime, dt, moving);
 }
 
 void Character::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)

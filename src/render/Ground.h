@@ -22,6 +22,7 @@ public:
     float fogEnd = 2400.0f;
     glm::vec3 fogColor{0.72f, 0.80f, 0.86f}; // must match glClearColor in main.cpp
     glm::vec3 sunDirection{-0.5f, -0.4f, -0.5f};
+    GLuint texture = 0;
 
 private:
     GLuint program_ = 0;
@@ -38,4 +39,5 @@ private:
     GLint fogStartLoc_ = -1;
     GLint fogEndLoc_ = -1;
     GLint sunLoc_ = -1;
+    GLint texLoc_ = -1;
 };

@@ -14,6 +14,8 @@ uniform sampler2DShadow shadowMap;
 uniform mat4 lightVP;
 uniform float shadowTexel;   // 1.0 / shadow map size
 uniform vec3 sunDirection;
+uniform sampler2D groundTex;
+
 
 
 // 1.0 = fully lit, 0.0 = fully shadowed. L points TOWARD the sun.
@@ -41,9 +43,15 @@ void main() {
     vec2 cell = floor(worldPos.xz / tileSize);
     float checker = mod(cell.x + cell.y, 2.0);
 
-    vec3 colourA = vec3(0.30, 0.45, 0.38);   // darker jade
-    vec3 colourB = vec3(0.40, 0.57, 0.48);   // lighter jade
-    vec3 colour = mix(colourA, colourB, checker);
+    // Texture mapping: UVs come from world position so the texture stays fixed in the world.
+    // Two scales are combined so the repetition is hard to spot.
+    vec3 detail = texture(groundTex, worldPos.xz / 40.0).rgb;
+    vec3 macro  = texture(groundTex, worldPos.xz / 173.0 + vec2(0.37, 0.71)).rgb;
+    vec3 colour = detail * (0.6 + 0.8 * dot(macro, vec3(0.333)));
+
+    // Very faint checker tint to keep a sense of scale
+    colour *= mix(0.94, 1.0, checker);
+
 
     // Thin grid lines; fwidth keeps their thickness constant on screen
     vec2 uv = worldPos.xz / tileSize;

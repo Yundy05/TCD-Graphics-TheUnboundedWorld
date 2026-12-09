@@ -31,6 +31,8 @@ add_executable(boundless_dao
   src/world/WorldRenderer.cpp
   src/render/Sky.cpp
   src/render/ShadowMap.cpp
+  src/render/Texture.cpp
+  src/camera/FollowCamera.cpp
 )
 
 target_include_directories(boundless_dao PRIVATE src)
