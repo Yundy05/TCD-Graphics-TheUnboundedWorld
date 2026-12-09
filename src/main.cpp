@@ -25,6 +25,7 @@
 #include "render/Texture.h"
 #include "render/BloomPass.h"
 #include "render/SSAOPass.h"
+#include "render/RayTracePass.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -157,6 +158,18 @@ int main()
         }
     }
 
+    RayTracePass rt;
+    {
+        int w = 0, h = 0;
+        glfwGetFramebufferSize(window, &w, &h);
+        if (!rt.init(std::string(DAO_SHADER_DIR) + "/post", w, h))
+        {
+            glfwTerminate();
+            return -1;
+        }
+    }
+    bool tWasDown = false;
+
     bool oWasDown = false, vWasDown = false;
 
     double lastTime = glfwGetTime();
@@ -190,20 +203,24 @@ int main()
                                     camera.position.z + fwd.z * shadowRadius * 0.5f);
         shadow.update(shadowFocus, sunDirection, shadowRadius);
         shadow.begin();
-        if (propShadows)
-        {
-            props.beginDepth(shadow.lightVP());
-            worldRenderer.render(props, world.activeProps());
-            props.endDepth();
-        }
         bot.renderDepth(shadow.lightVP());
+
+        if (!rt.enabled)
+        {
+            if (propShadows)
+            {
+                props.beginDepth(shadow.lightVP());
+                worldRenderer.render(props, world.activeProps());
+                props.endDepth();
+            }
+        }
         shadow.end();
 
         int fbW = 0, fbH = 0;
         glfwGetFramebufferSize(window, &fbW, &fbH);
         bloom.resize(fbW, fbH);
         ssao.resize(fbW, fbH);
-
+        rt.resize(fbW, fbH);
         bloom.beginScene();
 
         const float aspect = fbH > 0 ? static_cast<float>(fbW) / static_cast<float>(fbH) : 1.0f;
@@ -216,6 +233,24 @@ int main()
         props.begin(viewProj, camera.position);
         worldRenderer.render(props, world.activeProps());
         bot.render(viewProj, camera.position);
+
+        if (rt.enabled)
+        {
+            rt.beginMirror();
+            bot.mirrored = true;
+            glFrontFace(GL_CW); // mirroring flips the triangle winding
+            bot.render(viewProj, camera.position);
+            glFrontFace(GL_CCW);
+            bot.mirrored = false;
+            rt.endMirror();
+            rt.updateScene(world.activeProps(), bot.position);
+            rt.compute(bloom.sceneDepthTexture(), glm::inverse(viewProj), camera.position, sunDirection,
+                       bot.position, bot.uniformScale * 75.0f, static_cast<float>(glfwGetTime()));
+        }
+        bloom.rtOn = rt.enabled;
+        bloom.rtShadowTex = rt.shadowTexture();
+        bloom.rtPoolTex = rt.poolTexture();
+        bloom.rtShadowStrength = rt.shadowStrength;
 
         if (ssao.enabled)
             ssao.compute(bloom.sceneDepthTexture(), proj);
@@ -235,6 +270,11 @@ int main()
         if (vDown && !vWasDown)
             ssao.showAO = !ssao.showAO;
         vWasDown = vDown;
+
+        const bool tDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
+        if (tDown && !tWasDown)
+            rt.enabled = !rt.enabled;
+        tWasDown = tDown;
 
         // FPS in the title
         ++frames;
@@ -264,6 +304,7 @@ int main()
     shadow.cleanup();
     bloom.cleanup();
     ssao.cleanup();
+    rt.cleanup();
 
     glDeleteTextures(1, &grassTexture);
 

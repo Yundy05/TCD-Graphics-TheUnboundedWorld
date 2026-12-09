@@ -33,6 +33,7 @@ add_executable(boundless_dao
   src/render/ShadowMap.cpp
   src/render/Texture.cpp
   src/camera/FollowCamera.cpp
+  src/render/RayTracePass.cpp
 )
 
 target_include_directories(boundless_dao PRIVATE src)

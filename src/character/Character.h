@@ -37,6 +37,9 @@ public:
     float jumpWeight = 0.0f; // 0..1: how much of the jump pose to show (set by FollowCamera)
     float jumpRise = 0.0f;   // +1 rising ... -1 falling
 
+    bool mirrored = false; // draw upside-down about mirrorPlaneY (used for pool reflections)
+    float mirrorPlaneY = 0.0f;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

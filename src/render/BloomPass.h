@@ -21,6 +21,12 @@ public:
     float strength = 0.9f;
     int iterations = 3; // blur passes: more = wider glow
 
+    // Ray-traced inputs, set by main each frame
+    bool rtOn = false;
+    GLuint rtShadowTex = 0;
+    GLuint rtPoolTex = 0;
+    float rtShadowStrength = 0.6f;
+
 private:
     void createTargets();
     void destroyTargets();

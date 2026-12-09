@@ -156,12 +156,20 @@ void BloomPass::endScene(GLuint aoTexture, float aoStrength, bool showAO)
     glBindTexture(GL_TEXTURE_2D, tex_[0]);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, aoTexture);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, rtShadowTex);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, rtPoolTex);
     glUniform1i(glGetUniformLocation(compositeProg_, "scene"), 0);
     glUniform1i(glGetUniformLocation(compositeProg_, "bloom"), 1);
     glUniform1i(glGetUniformLocation(compositeProg_, "ao"), 2);
+    glUniform1i(glGetUniformLocation(compositeProg_, "rtShadow"), 3);
+    glUniform1i(glGetUniformLocation(compositeProg_, "rtPool"), 4);
     glUniform1f(glGetUniformLocation(compositeProg_, "strength"), enabled ? strength : 0.0f);
     glUniform1f(glGetUniformLocation(compositeProg_, "aoStrength"), aoStrength);
     glUniform1f(glGetUniformLocation(compositeProg_, "showAO"), showAO ? 1.0f : 0.0f);
+    glUniform1f(glGetUniformLocation(compositeProg_, "rtOn"), rtOn ? 1.0f : 0.0f);
+    glUniform1f(glGetUniformLocation(compositeProg_, "rtShadowStrength"), rtShadowStrength);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
     // Restore state for the next frame

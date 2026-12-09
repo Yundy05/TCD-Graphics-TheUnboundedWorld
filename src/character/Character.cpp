@@ -964,6 +964,9 @@ void Character::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
     model = glm::rotate(model, yawRadians, glm::vec3(0.0f, 1.0f, 0.0f));
     model = glm::scale(model, glm::vec3(uniformScale));
+    if (mirrored)
+        model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f * mirrorPlaneY, 0.0f)) *
+                glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, -1.0f, 1.0f)) * model;
 
     glUseProgram(b.programID);
     if (shadow)
