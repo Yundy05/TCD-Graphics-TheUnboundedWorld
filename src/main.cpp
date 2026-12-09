@@ -23,6 +23,8 @@
 #include "character/Character.h"
 #include "render/ShadowMap.h"
 #include "render/Texture.h"
+#include "render/BloomPass.h"
+#include "render/SSAOPass.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -132,6 +134,31 @@ int main()
     const bool propShadows = props.initDepth(std::string(DAO_SHADER_DIR) + "/shadow/prop_depth.vert",
                                              std::string(DAO_SHADER_DIR) + "/shadow/depth.frag");
 
+    BloomPass bloom;
+    {
+        int w = 0, h = 0;
+        glfwGetFramebufferSize(window, &w, &h);
+        if (!bloom.init(std::string(DAO_SHADER_DIR) + "/post", w, h))
+        {
+            glfwTerminate();
+            return -1;
+        }
+    }
+    bool bWasDown = false;
+
+    SSAOPass ssao;
+    {
+        int w = 0, h = 0;
+        glfwGetFramebufferSize(window, &w, &h);
+        if (!ssao.init(std::string(DAO_SHADER_DIR) + "/post", w, h))
+        {
+            glfwTerminate();
+            return -1;
+        }
+    }
+
+    bool oWasDown = false, vWasDown = false;
+
     double lastTime = glfwGetTime();
     double fpsTimer = 0.0;
     unsigned long frames = 0;
@@ -174,8 +201,10 @@ int main()
 
         int fbW = 0, fbH = 0;
         glfwGetFramebufferSize(window, &fbW, &fbH);
-        glViewport(0, 0, fbW, fbH);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        bloom.resize(fbW, fbH);
+        ssao.resize(fbW, fbH);
+
+        bloom.beginScene();
 
         const float aspect = fbH > 0 ? static_cast<float>(fbW) / static_cast<float>(fbH) : 1.0f;
         const glm::mat4 proj = glm::perspective(glm::radians(config::kFoVDegrees), aspect,
@@ -187,6 +216,25 @@ int main()
         props.begin(viewProj, camera.position);
         worldRenderer.render(props, world.activeProps());
         bot.render(viewProj, camera.position);
+
+        if (ssao.enabled)
+            ssao.compute(bloom.sceneDepthTexture(), proj);
+        bloom.endScene(ssao.aoTexture(), ssao.enabled ? ssao.strength : 0.0f, ssao.showAO);
+
+        const bool bDown = glfwGetKey(window, GLFW_KEY_B) == GLFW_PRESS;
+        if (bDown && !bWasDown)
+            bloom.enabled = !bloom.enabled;
+        bWasDown = bDown;
+
+        const bool oDown = glfwGetKey(window, GLFW_KEY_O) == GLFW_PRESS;
+        if (oDown && !oWasDown)
+            ssao.enabled = !ssao.enabled;
+        oWasDown = oDown;
+
+        const bool vDown = glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS;
+        if (vDown && !vWasDown)
+            ssao.showAO = !ssao.showAO;
+        vWasDown = vDown;
 
         // FPS in the title
         ++frames;
@@ -214,6 +262,8 @@ int main()
 
     bot.cleanup();
     shadow.cleanup();
+    bloom.cleanup();
+    ssao.cleanup();
 
     glDeleteTextures(1, &grassTexture);
 

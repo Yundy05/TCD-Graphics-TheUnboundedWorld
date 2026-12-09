@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <glm/glm.hpp>
 
 #include "character/Character.h"
 static float g_scroll = 0.0f;
@@ -29,7 +30,7 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player)
         distance += zoomSpeed * dt;
     distance -= g_scroll * 15.0f;
     g_scroll = 0.0f;
-    distance = std::clamp(distance, minDistance, maxDistance);
+    distance = glm::clamp(distance, minDistance, maxDistance);
 
     // --- Jump physics ---
     const bool onGround = (height_ <= 0.0f);
@@ -52,9 +53,9 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player)
 
     // Tell the character how strongly to show the jump pose, and whether he is rising or falling
     const float target = height_ > 0.0f ? 1.0f : 0.0f;
-    jumpBlend_ += std::clamp(target - jumpBlend_, -12.0f * dt, 12.0f * dt);
+    jumpBlend_ += glm::clamp(target - jumpBlend_, -12.0f * dt, 12.0f * dt);
     player.jumpWeight = jumpBlend_;
-    player.jumpRise = std::clamp(vy_ / jumpSpeed, -1.0f, 1.0f); // +1 rising, -1 falling
+    player.jumpRise = glm::clamp(vy_ / jumpSpeed, -1.0f, 1.0f); // +1 rising, -1 falling
 
     // --- Camera orbit: arrow keys and click-and-drag ---
     if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
