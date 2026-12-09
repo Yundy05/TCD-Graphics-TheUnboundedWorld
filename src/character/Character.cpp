@@ -18,6 +18,7 @@
 #include <limits>
 
 #include "render/shader.h"
+#include "render/ShadowMap.h" 
 
 #define BUFFER_OFFSET(i) ((char *)NULL + (i))
 
@@ -27,6 +28,8 @@ struct Character::Impl
     bool removeRootMotion = true;
 
     GLuint programID = 0;
+    GLuint depthProgram = 0;
+    GLint depthVpLoc = -1, depthModelLoc = -1, depthJointLoc = -1;
     GLint vpLoc = -1, modelLoc = -1, colourLoc = -1, sunLoc = -1, cameraPosLoc = -1;
     GLint fogColorLoc = -1, fogStartLoc = -1, fogEndLoc = -1, jointMatricesLoc = -1;
 
@@ -661,6 +664,8 @@ void Character::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     model = glm::scale(model, glm::vec3(uniformScale));
 
     glUseProgram(b.programID);
+    if (shadow)
+        shadow->apply(b.programID);
     glUniformMatrix4fv(b.vpLoc, 1, GL_FALSE, &viewProj[0][0]);
     glUniformMatrix4fv(b.modelLoc, 1, GL_FALSE, &model[0][0]);
     glUniform3fv(b.colourLoc, 1, &colour[0]);
@@ -676,10 +681,49 @@ void Character::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     b.drawModel(b.primitiveObjects, b.model);
 }
 
+bool Character::loadDepthShader(const std::string &vertPath, const std::string &fragPath)
+{
+    if (!loaded_)
+        return false;
+    Impl &b = *impl_;
+    b.depthProgram = LoadShadersFromFile(vertPath.c_str(), fragPath.c_str());
+    if (b.depthProgram == 0)
+        return false;
+    b.depthVpLoc = glGetUniformLocation(b.depthProgram, "lightVP");
+    b.depthModelLoc = glGetUniformLocation(b.depthProgram, "model");
+    b.depthJointLoc = glGetUniformLocation(b.depthProgram, "jointMatrices[0]");
+    return true;
+}
+
+void Character::renderDepth(const glm::mat4 &lightVP)
+{
+    if (!loaded_ || impl_->depthProgram == 0)
+        return;
+    Impl &b = *impl_;
+    if (b.skinObjects.empty() || b.skinObjects[0].jointMatrices.empty())
+        return;
+    const auto &jointMatrices = b.skinObjects[0].jointMatrices;
+    if (jointMatrices.size() > 50)
+        return;
+
+    glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
+    model = glm::rotate(model, yawRadians, glm::vec3(0.0f, 1.0f, 0.0f));
+    model = glm::scale(model, glm::vec3(uniformScale));
+
+    glUseProgram(b.depthProgram);
+    glUniformMatrix4fv(b.depthVpLoc, 1, GL_FALSE, &lightVP[0][0]);
+    glUniformMatrix4fv(b.depthModelLoc, 1, GL_FALSE, &model[0][0]);
+    glUniformMatrix4fv(b.depthJointLoc, static_cast<GLsizei>(jointMatrices.size()),
+                       GL_FALSE, glm::value_ptr(jointMatrices[0]));
+    b.drawModel(b.primitiveObjects, b.model);
+}
+
 void Character::cleanup()
 {
     if (impl_ && impl_->programID)
         glDeleteProgram(impl_->programID);
+    if (impl_ && impl_->depthProgram)
+        glDeleteProgram(impl_->depthProgram);
     impl_.reset();
     loaded_ = false;
 }

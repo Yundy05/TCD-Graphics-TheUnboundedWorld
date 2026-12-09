@@ -7,6 +7,8 @@
 
 #include "render/Mesh.h"
 
+class ShadowMap;
+
 // Draws lit, fogged meshes. Call begin() once per frame, then draw() per object.
 class PropRenderer
 {
@@ -15,6 +17,10 @@ public:
     void begin(const glm::mat4 &viewProj, const glm::vec3 &cameraPos);
     void draw(const Mesh &mesh, const glm::mat4 &model, const glm::vec3 &colour) const;
     void cleanup();
+    const ShadowMap *shadow = nullptr;
+    bool initDepth(const std::string &vertPath, const std::string &fragPath);
+    void beginDepth(const glm::mat4 &lightVP); // draw() now renders depth only
+    void endDepth();
 
     glm::vec3 sunDirection{-0.4f, -1.0f, -0.3f};
     glm::vec3 fogColor{0.72f, 0.80f, 0.86f}; // keep equal to Ground::fogColor and glClearColor
@@ -31,4 +37,8 @@ private:
     GLint fogColorLoc_ = -1;
     GLint fogStartLoc_ = -1;
     GLint fogEndLoc_ = -1;
+    GLuint depthProgram_ = 0;
+    GLint depthVpLoc_ = -1;
+    GLint depthModelLoc_ = -1;
+    bool depthMode_ = false;
 };

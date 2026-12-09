@@ -30,6 +30,7 @@ add_executable(boundless_dao
   src/render/PropRenderer.cpp
   src/world/WorldRenderer.cpp
   src/render/Sky.cpp
+  src/render/ShadowMap.cpp
 )
 
 target_include_directories(boundless_dao PRIVATE src)
@@ -39,10 +40,6 @@ target_link_libraries(boundless_dao PRIVATE
 
 # Absolute paths so the executable works from any working directory
 target_compile_definitions(boundless_dao PRIVATE
-  DAO_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
-  DAO_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders")
-
-  target_compile_definitions(boundless_dao PRIVATE
   DAO_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
   DAO_SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders"
   TINYGLTF_NO_STB_IMAGE_WRITE)

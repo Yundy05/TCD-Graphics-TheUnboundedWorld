@@ -4,19 +4,24 @@
 
 #include <string>
 
+class ShadowMap;
+
 // An endless-looking ground plane: one large quad that follows the camera in
 // whole-tile steps, with a world-space checker pattern and distance fog.
-class Ground {
+class Ground
+{
 public:
-    bool init(const std::string& vertPath, const std::string& fragPath);
-    void render(const glm::mat4& viewProj, const glm::vec3& cameraPos);
+    bool init(const std::string &vertPath, const std::string &fragPath);
+    void render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos);
     void cleanup();
+    const ShadowMap *shadow = nullptr;
 
     float tileSize = 50.0f;
-    float halfSize = 2800.0f;   // keep below the camera far plane (3000)
+    float halfSize = 2800.0f; // keep below the camera far plane (3000)
     float fogStart = 800.0f;
     float fogEnd = 2400.0f;
-    glm::vec3 fogColor{0.72f, 0.80f, 0.86f};   // must match glClearColor in main.cpp
+    glm::vec3 fogColor{0.72f, 0.80f, 0.86f}; // must match glClearColor in main.cpp
+    glm::vec3 sunDirection{-0.5f, -0.4f, -0.5f};
 
 private:
     GLuint program_ = 0;
@@ -32,4 +37,5 @@ private:
     GLint tileSizeLoc_ = -1;
     GLint fogStartLoc_ = -1;
     GLint fogEndLoc_ = -1;
+    GLint sunLoc_ = -1;
 };

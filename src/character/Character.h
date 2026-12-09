@@ -4,6 +4,8 @@
 #include <memory>
 #include <string>
 
+class ShadowMap;
+
 // Skinned, animated glTF character (ported from Lab 4).
 class Character
 {
@@ -28,6 +30,10 @@ public:
     glm::vec3 fogColor{0.72f, 0.80f, 0.86f};
     float fogStart = 800.0f;
     float fogEnd = 2400.0f;
+
+    bool loadDepthShader(const std::string &vertPath, const std::string &fragPath);
+    void renderDepth(const glm::mat4 &lightVP);
+    const ShadowMap *shadow = nullptr;
 
 private:
     struct Impl;

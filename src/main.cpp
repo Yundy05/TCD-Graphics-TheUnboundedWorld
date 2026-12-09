@@ -19,6 +19,7 @@
 #include "world/WorldRenderer.h"
 #include "render/Sky.h"
 #include "character/Character.h"
+#include "render/ShadowMap.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -92,6 +93,7 @@ int main()
 
     const glm::vec3 sunDirection = glm::normalize(glm::vec3(-0.5f, -0.4f, -0.5f));
     props.sunDirection = sunDirection;
+    ground.sunDirection = sunDirection;
     sky.sunDirection = sunDirection;
 
     Character bot;
@@ -102,6 +104,21 @@ int main()
     {
         std::cerr << "Character failed to load; continuing without it." << std::endl;
     }
+
+    ShadowMap shadow;
+    if (!shadow.init(4096))
+    {
+        glfwTerminate();
+        return -1;
+    }
+    ground.shadow = &shadow;
+    props.shadow = &shadow;
+    bot.shadow = &shadow;
+    bot.loadDepthShader(std::string(DAO_SHADER_DIR) + "/shadow/char_depth.vert",
+                        std::string(DAO_SHADER_DIR) + "/shadow/depth.frag");
+
+    const bool propShadows = props.initDepth(std::string(DAO_SHADER_DIR) + "/shadow/prop_depth.vert",
+                                             std::string(DAO_SHADER_DIR) + "/shadow/depth.frag");
 
     double lastTime = glfwGetTime();
     double fpsTimer = 0.0;
@@ -121,6 +138,26 @@ int main()
         animTime += dt * 2.0f; // animation speed
         bot.update(animTime);
 
+        // Shadow box: big, and shifted ahead of the camera so most coverage is in view
+        const glm::mat4 viewMat = camera.view();
+        glm::vec3 fwd = -glm::vec3(viewMat[0][2], viewMat[1][2], viewMat[2][2]);
+        fwd.y = 0.0f;
+        fwd = glm::length(fwd) > 1e-4f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, -1.0f);
+
+        const float shadowRadius = 1000.0f;
+        const glm::vec3 shadowFocus(camera.position.x + fwd.x * shadowRadius * 0.5f, 0.0f,
+                                    camera.position.z + fwd.z * shadowRadius * 0.5f);
+        shadow.update(shadowFocus, sunDirection, shadowRadius);
+        shadow.begin();
+        if (propShadows)
+        {
+            props.beginDepth(shadow.lightVP());
+            worldRenderer.render(props, world.activeProps());
+            props.endDepth();
+        }
+        bot.renderDepth(shadow.lightVP());
+        shadow.end();
+
         int fbW = 0, fbH = 0;
         glfwGetFramebufferSize(window, &fbW, &fbH);
         glViewport(0, 0, fbW, fbH);
@@ -136,8 +173,6 @@ int main()
         props.begin(viewProj, camera.position);
         worldRenderer.render(props, world.activeProps());
         bot.render(viewProj, camera.position);
-
-        // TODO Phase 1: character.update(time); character.render(viewProj);
 
         // FPS in the title
         ++frames;
@@ -164,6 +199,7 @@ int main()
     sky.cleanup();
 
     bot.cleanup();
+    shadow.cleanup();
 
     glfwTerminate();
     return 0;

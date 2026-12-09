@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "render/shader.h"
+#include "render/ShadowMap.h"
 
 bool Ground::init(const std::string &vertPath, const std::string &fragPath)
 {
@@ -22,6 +23,7 @@ bool Ground::init(const std::string &vertPath, const std::string &fragPath)
     tileSizeLoc_ = glGetUniformLocation(program_, "tileSize");
     fogStartLoc_ = glGetUniformLocation(program_, "fogStart");
     fogEndLoc_ = glGetUniformLocation(program_, "fogEnd");
+    sunLoc_ = glGetUniformLocation(program_, "sunDirection");
 
     // Unit quad in the XZ plane, wound counter-clockwise when seen from above (+Y)
     const GLfloat vertices[] = {
@@ -66,6 +68,8 @@ void Ground::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
                            std::floor(cameraPos.z / snap) * snap);
 
     glUseProgram(program_);
+    if (shadow)
+        shadow->apply(program_);
     glUniformMatrix4fv(vpLoc_, 1, GL_FALSE, &viewProj[0][0]);
     glUniform3fv(centreLoc_, 1, &centre[0]);
     glUniform1f(halfSizeLoc_, halfSize);
@@ -74,6 +78,7 @@ void Ground::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     glUniform1f(tileSizeLoc_, tileSize);
     glUniform1f(fogStartLoc_, fogStart);
     glUniform1f(fogEndLoc_, fogEnd);
+    glUniform3fv(sunLoc_, 1, &sunDirection[0]);
 
     glBindVertexArray(vao_);
     glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
