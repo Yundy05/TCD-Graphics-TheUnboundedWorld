@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 
 #include <string>
+#include <limits>
 
 class ShadowMap;
 
@@ -40,4 +41,10 @@ private:
     GLint fogEndLoc_ = -1;
     GLint sunLoc_ = -1;
     GLint texLoc_ = -1;
+
+    void rebuildTerrain(float centreX, float centreZ);
+
+    GLsizei terrainIndexCount_ = 0;
+    int terrainCellX_ = std::numeric_limits<int>::max();
+    int terrainCellZ_ = std::numeric_limits<int>::max();
 };

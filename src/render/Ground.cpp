@@ -2,9 +2,12 @@
 
 #include <cmath>
 #include <iostream>
+#include <vector>
+#include <algorithm>
 
 #include "render/shader.h"
 #include "render/ShadowMap.h"
+#include "world/Terrain.h"
 
 bool Ground::init(const std::string &vertPath, const std::string &fragPath)
 {
@@ -26,47 +29,107 @@ bool Ground::init(const std::string &vertPath, const std::string &fragPath)
     sunLoc_ = glGetUniformLocation(program_, "sunDirection");
     texLoc_ = glGetUniformLocation(program_, "groundTex");
 
-    // Unit quad in the XZ plane, wound counter-clockwise when seen from above (+Y)
-    const GLfloat vertices[] = {
-        -1.0f,
-        0.0f,
-        -1.0f,
-        -1.0f,
-        0.0f,
-        1.0f,
-        1.0f,
-        0.0f,
-        1.0f,
-        1.0f,
-        0.0f,
-        -1.0f,
-    };
-    const GLuint indices[] = {0, 1, 2, 0, 2, 3};
-
     glGenVertexArrays(1, &vao_);
     glBindVertexArray(vao_);
 
     glGenBuffers(1, &vbo_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
     glGenBuffers(1, &ebo_);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat), (void *)0);
+    glVertexAttribPointer(
+        0, 3, GL_FLOAT, GL_FALSE,
+        3 * sizeof(float), reinterpret_cast<void *>(0));
     glEnableVertexAttribArray(0);
 
     glBindVertexArray(0);
+
+    rebuildTerrain(0.0f, 0.0f);
     return true;
+}
+
+void Ground::rebuildTerrain(float centreX, float centreZ)
+{
+    const int radius =
+        std::max(1, static_cast<int>(std::ceil(halfSize / terrain::spacing)));
+    const int side = radius * 2 + 1;
+
+    const float startX = centreX - radius * terrain::spacing;
+    const float startZ = centreZ - radius * terrain::spacing;
+
+    std::vector<float> vertices;
+    std::vector<GLuint> indices;
+
+    vertices.reserve(static_cast<size_t>(side) * side * 3);
+    indices.reserve(static_cast<size_t>(side - 1) * (side - 1) * 6);
+
+    for (int z = 0; z < side; ++z)
+    {
+        for (int x = 0; x < side; ++x)
+        {
+            const float wx = startX + x * terrain::spacing;
+            const float wz = startZ + z * terrain::spacing;
+
+            vertices.insert(vertices.end(), {wx, terrain::vertexHeight(wx, wz), wz});
+        }
+    }
+
+    for (int z = 0; z < side - 1; ++z)
+    {
+        for (int x = 0; x < side - 1; ++x)
+        {
+            const GLuint a = static_cast<GLuint>(z * side + x);
+            const GLuint b = a + side;
+            const GLuint c = b + 1;
+            const GLuint d = a + 1;
+
+            indices.insert(indices.end(), {a, b, c, a, c, d});
+        }
+    }
+
+    terrainIndexCount_ = static_cast<GLsizei>(indices.size());
+
+    glBindVertexArray(vao_);
+
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBufferData(
+        GL_ARRAY_BUFFER,
+        vertices.size() * sizeof(float),
+        vertices.data(),
+        GL_DYNAMIC_DRAW);
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
+    glBufferData(
+        GL_ELEMENT_ARRAY_BUFFER,
+        indices.size() * sizeof(GLuint),
+        indices.data(),
+        GL_STATIC_DRAW);
+
+    glBindVertexArray(0);
 }
 
 void Ground::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
 {
-    // Snap to a multiple of two tiles so the checker pattern never appears to slide
-    const float snap = tileSize * 2.0f;
-    const glm::vec3 centre(std::floor(cameraPos.x / snap) * snap, 0.0f,
-                           std::floor(cameraPos.z / snap) * snap);
+    // Move the grid only every 100 world units.
+    constexpr int snapCells = 5;
+
+    const int cellX = static_cast<int>(
+        std::floor(cameraPos.x / (terrain::spacing * snapCells)));
+    const int cellZ = static_cast<int>(
+        std::floor(cameraPos.z / (terrain::spacing * snapCells)));
+
+    if (cellX != terrainCellX_ || cellZ != terrainCellZ_)
+    {
+        terrainCellX_ = cellX;
+        terrainCellZ_ = cellZ;
+
+        rebuildTerrain(
+            cellX * terrain::spacing * snapCells,
+            cellZ * terrain::spacing * snapCells);
+    }
+
+    const glm::vec3 centre(0.0f);
 
     glUseProgram(program_);
     if (shadow)
@@ -85,7 +148,8 @@ void Ground::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     glUniform3fv(sunLoc_, 1, &sunDirection[0]);
 
     glBindVertexArray(vao_);
-    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+    glDrawElements(
+        GL_TRIANGLES, terrainIndexCount_, GL_UNSIGNED_INT, nullptr);
     glBindVertexArray(0);
 }
 

@@ -1,5 +1,7 @@
 #pragma once
 #include <glm/glm.hpp>
+#include <vector>
+#include "world/ChunkManager.h"
 
 struct GLFWwindow;
 class Character;
@@ -18,7 +20,11 @@ public:
     float turnRate = 1.8f; // radians per second for the arrow keys
 
     // Returns the player's speed this frame (world units/second); 0 when standing still.
-    float update(GLFWwindow *window, float dt, Character &player);
+    float update(
+        GLFWwindow *window,
+        float dt,
+        Character &player,
+        const std::vector<Prop> &props);
     glm::mat4 view() const;
 
     float jumpSpeed = 320.0f; // initial upward speed (world units/second)
@@ -26,6 +32,8 @@ public:
     float zoomSpeed = 150.0f; // Q/E zoom rate
     float minDistance = 80.0f;
     float maxDistance = 600.0f;
+    float collisionRadius = 7.0f;
+    float collisionHeight = 68.0f;
 
     static void scrollCallback(GLFWwindow *window, double xoffset, double yoffset);
 

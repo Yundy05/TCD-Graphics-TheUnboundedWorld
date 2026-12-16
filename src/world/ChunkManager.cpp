@@ -1,6 +1,9 @@
 #include "world/ChunkManager.h"
 
 #include <cmath>
+#include <algorithm>
+
+#include "world/Terrain.h"
 
 namespace
 {
@@ -20,8 +23,8 @@ namespace
     };
 
     // Tuning knobs for prop placement
-    constexpr int kGrid = 4;               // small-prop slots per chunk side (4 -> 16 slots)
-    constexpr float kSmallChance = 0.20f;  // chance a slot gets a small prop
+    constexpr int kGrid = 6;               // small-prop slots per chunk side (4 -> 16 slots)
+    constexpr float kSmallChance = 0.55f;  // chance a slot gets a small prop
     constexpr float kPeakChance = 0.30f;   // chance a chunk has a peak landmark
     constexpr float kPagodaChance = 0.15f; // chance a chunk has a pagoda landmark
 
@@ -139,25 +142,65 @@ std::vector<Prop> ChunkManager::generateProps(ChunkCoord chunk) const
             p.yawRadians = rng.range(0.0f, 6.2831853f);
 
             const float t = rng.uniform();
-            if (t < 0.70f)
+            p.scale = rng.range(0.8f, 1.5f);
+
+            if (t < 0.30f)
             {
                 p.type = PropType::Pine;
-                p.scale = rng.range(0.7f, 1.6f);
             }
-            else if (t < 0.85f)
+            else if (t < 0.47f)
             {
-                p.type = PropType::FloatingRock;
-                p.scale = rng.range(0.7f, 1.6f);
-                p.position.y = rng.range(40.0f, 180.0f);
+                p.type = PropType::Bamboo;
+            }
+            else if (t < 0.65f)
+            {
+                p.type = PropType::Boulder;
+            }
+            else if (t < 0.83f)
+            {
+                p.type = PropType::Bush;
+            }
+            else if (t < 0.90f)
+            {
+                p.type = PropType::StonePillar;
+            }
+            else if (t < 0.96f)
+            {
+                p.type = PropType::Lantern;
+                p.position.y = rng.range(8.0f, 25.0f);
             }
             else
             {
-                p.type = PropType::Lantern;
-                p.scale = rng.range(0.7f, 1.6f);
-                p.position.y = rng.range(5.0f, 30.0f);
+                p.type = PropType::FloatingRock;
+                p.position.y = rng.range(100.0f, 180.0f);
             }
+
             props.push_back(p);
         }
     }
+
+    // Keep an open starting area, including room for the character's width.
+    props.erase(
+        std::remove_if(
+            props.begin(), props.end(),
+            [](const Prop &p)
+            {
+                const float distance =
+                    std::sqrt(p.position.x * p.position.x +
+                              p.position.z * p.position.z);
+
+                if (distance < 65.0f + 50.0f * p.scale)
+                    return true;
+
+                // grounded props must not stand in a pond; floating things may hover over one
+                const bool airborne = p.type == PropType::Lantern || p.type == PropType::FloatingRock;
+                return !airborne && terrain::poolInfluence(p.position.x, p.position.z) > 0.02f;
+            }),
+        props.end());
+
+    // Existing y values remain offsets above the terrain for airborne props.
+    for (Prop &p : props)
+        p.position.y += terrain::height(p.position.x, p.position.z);
+
     return props;
 }

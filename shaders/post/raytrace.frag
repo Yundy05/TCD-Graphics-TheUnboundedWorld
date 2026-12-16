@@ -237,7 +237,7 @@ float poolMask(vec2 xz, out float rim) {
 
     vec2 centre = (vec2(c) + 0.5) * CHUNK + (vec2(rnd(h, 1u), rnd(h, 2u)) - 0.5) * 160.0;
     float radius = 55.0 + 45.0 * rnd(h, 3u);
-    if (forced) { centre = vec2(60.0, -170.0); radius = 75.0; }
+    if (forced) { centre = vec2(150.0, 170.0); radius = 75.0; }
 
     // wobble the radius with the angle so it isn't a perfect circle
     vec2 q = xz - centre;

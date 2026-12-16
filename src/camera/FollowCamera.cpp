@@ -8,6 +8,9 @@
 #include <glm/glm.hpp>
 
 #include "character/Character.h"
+#include "world/Terrain.h"
+#include "world/WorldCollision.h"
+
 static float g_scroll = 0.0f;
 
 void FollowCamera::scrollCallback(GLFWwindow *, double, double yoffset)
@@ -15,11 +18,16 @@ void FollowCamera::scrollCallback(GLFWwindow *, double, double yoffset)
     g_scroll += static_cast<float>(yoffset);
 }
 
-float FollowCamera::update(GLFWwindow *window, float dt, Character &player)
+float FollowCamera::update(GLFWwindow *window, float dt, Character &player, const std::vector<Prop> &props)
 {
+
+    dt = glm::clamp(dt, 0.0f, 0.05f);
+
     if (!groundInit_)
     {
-        groundY_ = player.position.y; // remember the height at which his feet touch the grass
+        // Preserve the model's existing vertical offset above the ground.
+        // The new terrain is zero at the normal spawn point.
+        groundY_ = player.position.y;
         groundInit_ = true;
     }
 
@@ -31,6 +39,15 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player)
     distance -= g_scroll * 15.0f;
     g_scroll = 0.0f;
     distance = glm::clamp(distance, minDistance, maxDistance);
+
+    // Keep the actual airborne world height when moving over hills.
+    // Grounded movement below follows the terrain directly.
+    const bool wasGrounded = height_ <= 0.0f && vy_ <= 0.0f;
+
+    const float oldGround =
+        terrain::height(player.position.x, player.position.z);
+
+    const float previousFeetY = oldGround + height_;
 
     // --- Jump physics ---
     const bool onGround = (height_ <= 0.0f);
@@ -49,7 +66,6 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player)
             vy_ = 0.0f;
         }
     }
-    player.position.y = groundY_ + height_;
 
     // Tell the character how strongly to show the jump pose, and whether he is rising or falling
     const float target = height_ > 0.0f ? 1.0f : 0.0f;
@@ -95,7 +111,38 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player)
         dir = glm::normalize(dir);
         const bool sprint = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
         speed = walkSpeed * (sprint ? sprintMultiplier : 1.0f);
-        player.position += dir * speed * dt;
+        const float distanceToMove = speed * dt;
+        const int steps = std::max(
+            1, static_cast<int>(std::ceil(distanceToMove / 2.0f)));
+
+        const glm::vec3 step = dir * (distanceToMove / steps);
+
+        // A newly started jump already has a positive height_.
+        const bool followGround = wasGrounded && height_ <= 0.0f;
+
+        // The jump block has advanced height_ by this frame's vertical motion.
+        const float airborneFeetY =
+            previousFeetY + (height_ - (previousFeetY - oldGround));
+
+        for (int i = 0; i < steps; ++i)
+        {
+            player.position += step;
+
+            const float localGround =
+                terrain::height(player.position.x, player.position.z);
+
+            const float feetY =
+                followGround
+                    ? localGround
+                    : std::max(localGround, airborneFeetY);
+
+            worldCollision::resolve(
+                player.position,
+                feetY,
+                collisionRadius,
+                collisionHeight,
+                props);
+        }
 
         // Turn the bot smoothly toward his direction of travel (shortest way round)
         const float targetYaw = std::atan2(dir.x, dir.z);
@@ -104,11 +151,43 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player)
         player.yawRadians += diff * std::min(1.0f, 12.0f * dt);
     }
 
+    const float newGround =
+        terrain::height(player.position.x, player.position.z);
+
+    if (wasGrounded && height_ <= 0.0f)
+    {
+        height_ = 0.0f;
+    }
+    else
+    {
+        // Convert the airborne height from the old ground to the new ground.
+        const float worldFeetY = oldGround + height_;
+        height_ = worldFeetY - newGround;
+
+        if (height_ <= 0.0f)
+        {
+            height_ = 0.0f;
+            vy_ = 0.0f;
+        }
+    }
+
+    player.position.y = groundY_ + newGround + height_;
+
     // --- Place the camera behind and above the player ---
-    target_ = glm::vec3(player.position.x, targetHeight + 0.5f * height_, player.position.z);
-    const glm::vec3 look(std::cos(pitch_) * std::sin(yaw_), -std::sin(pitch_), -std::cos(pitch_) * std::cos(yaw_));
+    target_ = glm::vec3(
+        player.position.x,
+        newGround + targetHeight + 0.5f * height_,
+        player.position.z);
+
+    const glm::vec3 look(
+        std::cos(pitch_) * std::sin(yaw_),
+        -std::sin(pitch_),
+        -std::cos(pitch_) * std::cos(yaw_));
+
     position = target_ - look * distance;
-    position.y = std::max(position.y, 8.0f); // never dip below the ground
+    position.y = std::max(
+        position.y,
+        terrain::height(position.x, position.z) + 8.0f); // stay above the hills
 
     return speed;
 }

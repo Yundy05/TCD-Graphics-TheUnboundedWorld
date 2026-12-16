@@ -160,6 +160,8 @@ int main()
     }
 
     RayTracePass rt;
+    rt.enabled = true; // start with ray tracing on
+
     {
         int w = 0, h = 0;
         glfwGetFramebufferSize(window, &w, &h);
@@ -169,7 +171,6 @@ int main()
             return -1;
         }
     }
-    bool tWasDown = false;
 
     bool oWasDown = false, vWasDown = false;
 
@@ -185,9 +186,13 @@ int main()
         const float dt = static_cast<float>(now - lastTime);
         lastTime = now;
 
-        // Input moves the bot and positions the camera; the return value is the bot's speed
-        const float moveSpeed = camera.update(window, dt, bot);
-        world.update(camera.position);
+        // Load collision props around the player before moving.
+        world.update(bot.position);
+
+        const float moveSpeed = camera.update(window, dt, bot, world.activeProps());
+
+        // Refresh again if movement crossed a chunk boundary.
+        world.update(bot.position);
 
         // Legs only animate while moving; playback rate scales with speed so feet match the ground
         animTime += dt * 2.0f * (moveSpeed / camera.walkSpeed);
@@ -276,11 +281,6 @@ int main()
         if (vDown && !vWasDown)
             ssao.showAO = !ssao.showAO;
         vWasDown = vDown;
-
-        const bool tDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
-        if (tDown && !tWasDown)
-            rt.enabled = !rt.enabled;
-        tWasDown = tDown;
 
         // FPS in the title
         ++frames;

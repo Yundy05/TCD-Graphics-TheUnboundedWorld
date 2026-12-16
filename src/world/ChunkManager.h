@@ -22,7 +22,11 @@ enum class PropType
     Pine,
     Pagoda,
     FloatingRock,
-    Lantern
+    Lantern,
+    Boulder,
+    Bamboo,
+    Bush,
+    StonePillar
 };
 
 struct Prop

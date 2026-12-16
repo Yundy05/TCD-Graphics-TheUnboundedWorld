@@ -195,6 +195,28 @@ void RayTracePass::updateScene(const std::vector<Prop> &props, const glm::vec3 &
         case PropType::Lantern:
             add(p, {0, 0, 0}, {8 * s, 12 * s, 8 * s}, 0, {1.0f, 0.75f, 0.35f});
             break;
+        case PropType::Boulder:
+            add(p, {-3 * s, -2 * s, 0}, {25 * s, 15 * s, 22 * s}, 1, {0.43f, 0.47f, 0.43f});
+            add(p, {7 * s, -1 * s, 4 * s}, {15 * s, 10 * s, 17 * s}, 1, {0.50f, 0.53f, 0.47f});
+            break;
+        case PropType::Bamboo:
+            for (int i = 0; i < 3; ++i)
+            {
+                const glm::vec3 o[3] = {{-4, 0, -2}, {3, 0, 2}, {0, 0, -5}};
+                const float h = (35.0f + 7.0f * i) * s;
+                add(p, o[i] * s, {1.8f * s, h, 1.8f * s}, 0, {0.29f, 0.46f, 0.19f});
+                add(p, o[i] * s + glm::vec3(0, h * 0.55f, 0), {13 * s, 16 * s, 11 * s}, 1, {0.19f, 0.37f, 0.18f});
+            }
+            break;
+        case PropType::Bush:
+            add(p, {-4 * s, -1 * s, 0}, {18 * s, 12 * s, 17 * s}, 1, {0.23f, 0.37f, 0.18f});
+            add(p, {5 * s, -1 * s, 3 * s}, {15 * s, 9 * s, 14 * s}, 1, {0.30f, 0.43f, 0.22f});
+            break;
+        case PropType::StonePillar:
+            add(p, {0, -2 * s, 0}, {15 * s, 5 * s, 15 * s}, 0, {0.48f, 0.49f, 0.43f});
+            add(p, {0, 3 * s, 0}, {8 * s, 27 * s, 8 * s}, 0, {0.48f, 0.49f, 0.43f});
+            add(p, {0, 30 * s, 0}, {13 * s, 3 * s, 13 * s}, 0, {0.48f, 0.49f, 0.43f});
+            break;
         }
     }
 

@@ -97,6 +97,104 @@ void WorldRenderer::render(const PropRenderer &r, const std::vector<Prop> &props
                    glm::vec3(1.0f, 0.75f, 0.35f));
             break;
         }
+
+        case PropType::Boulder:
+        {
+            r.draw(
+                cone_,
+                modelOf(p, {-3 * s, -2 * s, 0},
+                        {25 * s, 15 * s, 22 * s}),
+                glm::vec3(0.43f, 0.47f, 0.43f) * t);
+
+            r.draw(
+                cone_,
+                modelOf(p, {7 * s, -1 * s, 4 * s},
+                        {15 * s, 10 * s, 17 * s}),
+                glm::vec3(0.50f, 0.53f, 0.47f) * t);
+
+            // Small mossy patch.
+            r.draw(
+                cone_,
+                modelOf(p, {-3 * s, 8 * s, 0},
+                        {10 * s, 4 * s, 9 * s}),
+                glm::vec3(0.25f, 0.36f, 0.19f) * t);
+            break;
+        }
+
+        case PropType::Bamboo:
+        {
+            const glm::vec3 offsets[] = {
+                {-4, 0, -2}, {3, 0, 2}, {0, 0, -5}};
+
+            for (int i = 0; i < 3; ++i)
+            {
+                const glm::vec3 o = offsets[i] * s;
+                const float h = (35.0f + 7.0f * i) * s;
+
+                r.draw(
+                    cube_,
+                    modelOf(p, o, {1.8f * s, h, 1.8f * s}),
+                    glm::vec3(0.29f, 0.46f, 0.19f) * t);
+
+                for (int j = 1; j <= 3; ++j)
+                {
+                    r.draw(
+                        cube_,
+                        modelOf(p, o + glm::vec3(0, h * j / 4.0f, 0),
+                                {2.1f * s, 0.6f * s, 2.1f * s}),
+                        glm::vec3(0.43f, 0.56f, 0.25f) * t);
+                }
+
+                r.draw(
+                    cone_,
+                    modelOf(p, o + glm::vec3(0, h * 0.55f, 0),
+                            {13 * s, 16 * s, 11 * s}),
+                    glm::vec3(0.19f, 0.37f, 0.18f) * t);
+            }
+            break;
+        }
+
+        case PropType::Bush:
+        {
+            r.draw(
+                cone_,
+                modelOf(p, {-4 * s, -1 * s, 0},
+                        {18 * s, 12 * s, 17 * s}),
+                glm::vec3(0.23f, 0.37f, 0.18f) * t);
+
+            r.draw(
+                cone_,
+                modelOf(p, {5 * s, -1 * s, 3 * s},
+                        {15 * s, 9 * s, 14 * s}),
+                glm::vec3(0.30f, 0.43f, 0.22f) * t);
+            break;
+        }
+
+        case PropType::StonePillar:
+        {
+            const glm::vec3 stone(0.48f, 0.49f, 0.43f);
+
+            r.draw(
+                cube_,
+                modelOf(p, {0, -2 * s, 0}, {15 * s, 5 * s, 15 * s}),
+                stone * t);
+
+            r.draw(
+                cube_,
+                modelOf(p, {0, 3 * s, 0}, {8 * s, 27 * s, 8 * s}),
+                stone * t);
+
+            r.draw(
+                cube_,
+                modelOf(p, {0, 30 * s, 0}, {13 * s, 3 * s, 13 * s}),
+                stone * t);
+
+            r.draw(
+                cone_,
+                modelOf(p, {0, 33 * s, 0}, {12 * s, 7 * s, 12 * s}),
+                glm::vec3(0.29f, 0.34f, 0.26f) * t);
+            break;
+        }
         }
     }
 }

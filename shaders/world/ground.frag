@@ -39,9 +39,6 @@ float shadowFactor(vec3 wPos, vec3 n, vec3 L) {
 }
 
 void main() {
-    // Checker pattern computed from world position, so it stays fixed in the world
-    vec2 cell = floor(worldPos.xz / tileSize);
-    float checker = mod(cell.x + cell.y, 2.0);
 
     // Texture mapping: UVs come from world position so the texture stays fixed in the world.
     // Two scales are combined so the repetition is hard to spot.
@@ -49,21 +46,17 @@ void main() {
     vec3 macro  = texture(groundTex, worldPos.xz / 173.0 + vec2(0.37, 0.71)).rgb;
     vec3 colour = detail * (0.6 + 0.8 * dot(macro, vec3(0.333)));
 
-    // Very faint checker tint to keep a sense of scale
-    colour *= mix(0.94, 1.0, checker);
+    // Normal of the actual rendered terrain triangle.
+    vec3 n = normalize(cross(dFdx(worldPos), dFdy(worldPos)));
+    if (n.y < 0.0)
+        n = -n;
 
-
-    // Thin grid lines; fwidth keeps their thickness constant on screen
-    vec2 uv = worldPos.xz / tileSize;
-    vec2 grid = abs(fract(uv - 0.5) - 0.5) / fwidth(uv);
-    float line = 1.0 - min(min(grid.x, grid.y), 1.0);
-    colour = mix(colour, vec3(0.85, 0.90, 0.85), line * 0.35);
-
-    // Shadow: flat ground, so the normal is straight up; L points toward the sun
-    vec3 n = vec3(0.0, 1.0, 0.0);
     vec3 L = normalize(-sunDirection);
     float lit = shadowFactor(worldPos, n, L);
-    colour *= mix(0.55, 1.0, lit);           // shadowed ground keeps 55% brightness
+
+    float diffuse = max(dot(n, L), 0.0);
+    colour *= (0.55 + 0.45 * diffuse) * mix(0.55, 1.0, lit);
+
 
     // Distance fog toward the sky colour
     float dist = length(worldPos - cameraPos);
