@@ -16,6 +16,9 @@ public:
     static Mesh makeCube();
     // Cone: base radius 0.5 at y = 0, apex at y = 1
     static Mesh makeCone(int segments = 24);
+    // Round tube: bottom radius 0.5 at y = 0, top radius 0.5 * topRatio at y = 1
+    // (topRatio < 1 narrows, > 1 flares). Smooth normals, flat caps.
+    static Mesh makeFrustum(float topRatio, int segments = 24);
 
 private:
     GLuint vao_ = 0;

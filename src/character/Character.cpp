@@ -18,9 +18,39 @@
 #include <limits>
 
 #include "render/shader.h"
-#include "render/ShadowMap.h" 
+#include "render/ShadowMap.h"
+#include "render/Mesh.h"
+#include "render/PropRenderer.h"
 
 #define BUFFER_OFFSET(i) ((char *)NULL + (i))
+
+// matches "LeftArm" against "LeftArm", "mixamorig:LeftArm", "mixamorig_LeftArm", ...
+static bool nameMatches(const std::string &nodeName, const char *bone)
+{
+    const std::string b(bone);
+    if (nodeName.size() < b.size())
+        return false;
+    if (nodeName.compare(nodeName.size() - b.size(), b.size(), b) != 0)
+        return false;
+    const std::string prefix = nodeName.substr(0, nodeName.size() - b.size());
+    return prefix.empty() || prefix.compare(0, 9, "mixamorig") == 0;
+}
+
+// which part of the outfit a bone belongs to (0 robe, 1 trousers, 2 skin, 3 sash, 4 boots)
+static int regionForBone(const std::string &n)
+{
+    auto has = [&](const char *s)
+    { return n.find(s) != std::string::npos; };
+    if (has("Head") || has("Neck") || has("Hand") || has("Wrist"))
+        return 2;
+    if (has("Toe") || has("Foot"))
+        return 4;
+    if (has("Leg"))
+        return 1;
+    if (has("Hips"))
+        return 3;
+    return 0; // spine, shoulders, arms
+}
 
 struct Character::Impl
 {
@@ -55,8 +85,16 @@ struct Character::Impl
     GLint depthVpLoc = -1, depthModelLoc = -1, depthJointLoc = -1;
     GLint vpLoc = -1, modelLoc = -1, colourLoc = -1, sunLoc = -1, cameraPosLoc = -1;
     GLint fogColorLoc = -1, fogStartLoc = -1, fogEndLoc = -1, jointMatricesLoc = -1;
+    GLint regionLoc = -1;
+    std::vector<GLint> jointRegion;
 
     tinygltf::Model model;
+
+    // accessories
+    std::vector<glm::mat4> boneGlobal; // model-space transform of every node, from the last update
+    int nHead = -1, nHips = -1, nSpine1 = -1;
+    Mesh cube, cone;
+    Mesh meshSleeve, meshThigh, meshShin, meshSkirt, meshRing;
 
     // Each VAO corresponds to each mesh primitive in the GLTF model
     struct PrimitiveObject
@@ -299,10 +337,13 @@ struct Character::Impl
 
             for (size_t j = 0; j < skin.joints.size(); ++j)
             {
+
                 int nodeIndex = skin.joints[j];
                 skinObject.globalJointTransforms[j] = globalNodeTransforms[nodeIndex];
                 skinObject.jointMatrices[j] = skinObject.globalJointTransforms[j] * skinObject.inverseBindMatrices[j];
             }
+            if (i == 0)
+                boneGlobal = globalNodeTransforms;
         }
     }
 
@@ -429,7 +470,7 @@ struct Character::Impl
         auto find = [&](const char *name)
         {
             for (size_t i = 0; i < n; ++i)
-                if (model.nodes[i].name == name)
+                if (nameMatches(model.nodes[i].name, name))
                     return static_cast<int>(i);
             return -1;
         };
@@ -510,13 +551,35 @@ struct Character::Impl
             std::cout << "Idle pose: hips lowered by " << (runFootY - idleFootY) << std::endl;
         }
     }
+
+    void prepareAccessories()
+    {
+        auto find = [&](const char *name)
+        {
+            for (size_t i = 0; i < model.nodes.size(); ++i)
+                if (nameMatches(model.nodes[i].name, name))
+                    return static_cast<int>(i);
+            return -1;
+        };
+        nHead = find("Head");
+        nHips = find("Hips");
+        nSpine1 = find("Spine1");
+        cube = Mesh::makeCube();
+        cone = Mesh::makeCone();
+        meshSleeve = Mesh::makeFrustum(2.0f); // narrow at the elbow, flares toward the wrist
+        meshThigh = Mesh::makeFrustum(0.85f); // slightly narrower at the knee
+        meshShin = Mesh::makeFrustum(1.25f);  // flares toward the ankle
+        meshSkirt = Mesh::makeFrustum(0.45f); // wide hem, narrow waist
+        meshRing = Mesh::makeFrustum(1.0f);   // straight tube, used for sash and cuffs
+    }
+
     void prepareJump()
     {
         const size_t n = model.nodes.size();
         auto find = [&](const char *name)
         {
             for (size_t i = 0; i < n; ++i)
-                if (model.nodes[i].name == name)
+                if (nameMatches(model.nodes[i].name, name))
                     return static_cast<int>(i);
             return -1;
         };
@@ -577,9 +640,40 @@ struct Character::Impl
         aimBone(pose, jRFore, dir(V(-0.45f, 0.70f, 0.45f), V(-0.15f, 0.90f, 0.40f)));
     }
 
+    // stand-in run cycle for models that come without an animation clip
+    void makeRunPose(float time, std::vector<NodePose> &pose)
+    {
+        pose = restPose;
+        if (jLUpLeg < 0 || jLLeg < 0 || jRUpLeg < 0 || jRLeg < 0 ||
+            jLArm < 0 || jLFore < 0 || jRArm < 0 || jRFore < 0)
+            return;
+
+        const float w = time * 5.0f; // stride speed
+        auto V = [](float x, float y, float z)
+        { return glm::normalize(glm::vec3(x, y, z)); };
+
+        for (int side = 0; side < 2; ++side)
+        {
+            const float sgn = side == 0 ? 1.0f : -1.0f; // +x is the left side
+            const float ph = w + (side == 0 ? 0.0f : 3.14159265f);
+            const float swing = 0.75f * std::sin(ph);                      // thigh angle, + = forward
+            const float bend = 0.2f + 0.9f * std::max(0.0f, std::cos(ph)); // knee folds while the leg swings forward
+            const float armSwing = -0.8f * std::sin(ph);                   // arms swing against the legs
+            const float elbow = 1.2f;
+
+            aimBone(pose, side == 0 ? jLUpLeg : jRUpLeg, V(sgn * 0.08f, -std::cos(swing), std::sin(swing)));
+            aimBone(pose, side == 0 ? jLLeg : jRLeg, V(0.0f, -std::cos(swing - bend), std::sin(swing - bend)));
+            aimBone(pose, side == 0 ? jLArm : jRArm, V(sgn * 0.15f, -std::cos(armSwing), std::sin(armSwing)));
+            aimBone(pose, side == 0 ? jLFore : jRFore,
+                    V(sgn * 0.10f, -std::cos(armSwing + elbow), std::sin(armSwing + elbow)));
+        }
+        if (spineNode >= 0) // lean into the run
+            pose[spineNode].r = glm::angleAxis(0.15f, glm::vec3(1.0f, 0.0f, 0.0f)) * pose[spineNode].r;
+    }
+
     void update(float time, float dt, bool moving)
     {
-        if (model.animations.empty() || model.skins.empty())
+        if (model.skins.empty())
             return;
 
         // Ease between idle (0) and running (1) in about 0.17 s
@@ -588,7 +682,10 @@ struct Character::Impl
         idleClock += dt;
 
         std::vector<NodePose> runPose;
-        samplePose(time, runPose);
+        if (model.animations.empty())
+            makeRunPose(time, runPose);
+        else
+            samplePose(time, runPose);
 
         // Standing pose, with a slight breathing sway in the upper spine
         std::vector<NodePose> idlePose = (idleBase.size() == runPose.size()) ? idleBase : runPose;
@@ -901,11 +998,13 @@ bool Character::load(const std::string &gltfPath, const std::string &vertPath, c
 
     if (!b.loadModel(b.model, gltfPath.c_str()))
         return false;
-    if (b.model.skins.empty() || b.model.animations.empty())
+    if (b.model.skins.empty())
     {
-        std::cerr << "Character: the glTF needs a skin and an animation." << std::endl;
+        std::cerr << "Character: the glTF needs a skin (a rigged mesh)." << std::endl;
         return false;
     }
+    if (b.model.animations.empty())
+        std::cout << "Character: no animation clip found, using the procedural run." << std::endl;
 
     b.primitiveObjects = b.bindModel(b.model);
     b.skinObjects = b.prepareSkinning(b.model);
@@ -914,6 +1013,7 @@ bool Character::load(const std::string &gltfPath, const std::string &vertPath, c
     b.computeRootYawTrend();
     b.buildIdlePose();
     b.prepareJump();
+    b.prepareAccessories();
 
     b.programID = LoadShadersFromFile(vertPath.c_str(), fragPath.c_str());
     if (b.programID == 0)
@@ -931,6 +1031,9 @@ bool Character::load(const std::string &gltfPath, const std::string &vertPath, c
     b.fogStartLoc = glGetUniformLocation(b.programID, "fogStart");
     b.fogEndLoc = glGetUniformLocation(b.programID, "fogEnd");
     b.jointMatricesLoc = glGetUniformLocation(b.programID, "jointMatrices[0]");
+    b.regionLoc = glGetUniformLocation(b.programID, "jointRegion[0]");
+    for (const int nodeIndex : b.model.skins[0].joints)
+        b.jointRegion.push_back(regionForBone(b.model.nodes[nodeIndex].name));
 
     loaded_ = true;
     return true;
@@ -955,7 +1058,7 @@ void Character::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     if (b.skinObjects.empty() || b.skinObjects[0].jointMatrices.empty())
         return;
     const auto &jointMatrices = b.skinObjects[0].jointMatrices;
-    if (jointMatrices.size() > 50)
+    if (jointMatrices.size() > 128)
     {
         std::cerr << "Skin has more joints than the shader supports." << std::endl;
         return;
@@ -983,6 +1086,9 @@ void Character::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     glUniformMatrix4fv(b.jointMatricesLoc, static_cast<GLsizei>(jointMatrices.size()),
                        GL_FALSE, glm::value_ptr(jointMatrices[0]));
 
+    if (b.regionLoc >= 0)
+        glUniform1iv(b.regionLoc, static_cast<GLsizei>(b.jointRegion.size()), b.jointRegion.data());
+
     b.drawModel(b.primitiveObjects, b.model);
 }
 
@@ -1008,7 +1114,7 @@ void Character::renderDepth(const glm::mat4 &lightVP)
     if (b.skinObjects.empty() || b.skinObjects[0].jointMatrices.empty())
         return;
     const auto &jointMatrices = b.skinObjects[0].jointMatrices;
-    if (jointMatrices.size() > 50)
+    if (jointMatrices.size() > 128)
         return;
 
     glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
@@ -1023,12 +1129,103 @@ void Character::renderDepth(const glm::mat4 &lightVP)
     b.drawModel(b.primitiveObjects, b.model);
 }
 
+void Character::renderAccessories(const PropRenderer &r) const
+{
+    if (!loaded_ || !impl_ || impl_->boneGlobal.empty())
+        return;
+    const Impl &b = *impl_;
+
+    glm::mat4 world = glm::translate(glm::mat4(1.0f), position);
+    world = glm::rotate(world, yawRadians, glm::vec3(0.0f, 1.0f, 0.0f));
+    world = glm::scale(world, glm::vec3(uniformScale));
+    if (mirrored) // same flip as the skinned mesh uses for the pool reflection
+        world = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f * mirrorPlaneY, 0.0f)) *
+                glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, -1.0f, 1.0f)) * world;
+
+    auto boneFrame = [&](int bone)
+    { return world * b.boneGlobal[bone]; };
+    auto draw = [&](const Mesh &mesh, const glm::mat4 &frame, const glm::vec3 &offset,
+                    const glm::vec3 &size, const glm::vec3 &colour)
+    {
+        r.draw(mesh, glm::scale(glm::translate(frame, offset), size), colour);
+    };
+
+    const glm::vec3 robe(0.88f, 0.88f, 0.82f);
+    const glm::vec3 gold(0.78f, 0.60f, 0.20f);
+    const glm::vec3 hair(0.07f, 0.06f, 0.06f);
+    const glm::vec3 blade(0.75f, 0.80f, 0.85f);
+    const glm::vec3 grip(0.15f, 0.10f, 0.08f);
+    const glm::vec3 jade(0.3f, 2.6f, 1.8f); // over 1.0 on purpose, so bloom picks it up
+
+    if (b.nHips >= 0)
+    {
+        const glm::mat4 f = boneFrame(b.nHips);
+        draw(b.meshSkirt, f, {0.0f, -13.0f, 0.0f}, {24.0f, 16.0f, 24.0f}, robe); // flared tunic, hem at mid-thigh
+        draw(b.meshRing, f, {0.0f, 0.6f, 0.0f}, {14.5f, 2.6f, 13.0f}, gold);     // round sash
+        draw(b.cube, f, {0.0f, -1.0f, 6.8f}, {1.8f, 3.2f, 0.8f}, jade);          // pendant
+    }
+
+    // wide robe trousers, one tube per thigh and shin so the cloth follows the legs
+    const int legBones[2][2] = {{b.jLUpLeg, b.jLLeg}, {b.jRUpLeg, b.jRLeg}};
+    for (const auto &leg : legBones)
+    {
+        if (leg[0] < 0 || leg[1] < 0)
+            continue;
+        const glm::mat4 thigh = boneFrame(leg[0]);
+        const glm::mat4 shin = boneFrame(leg[1]);
+        draw(b.meshThigh, thigh, {0.0f, -0.5f, 0.0f}, {9.0f, 17.2f, 9.4f}, robe);
+        draw(b.meshShin, shin, {0.0f, -0.5f, 0.0f}, {7.6f, 16.4f, 8.0f}, robe);
+        draw(b.meshRing, shin, {0.0f, 14.6f, 0.0f}, {9.8f, 0.9f, 10.2f}, gold); // ankle cuff
+    }
+
+    for (const int bone : {impl_->jLFore, impl_->jRFore}) // flowing sleeves
+    {
+        if (bone < 0)
+            continue;
+        const glm::mat4 f = boneFrame(bone);
+        draw(b.meshSleeve, f, {0.0f, -1.0f, 0.0f}, {4.5f, 11.5f, 4.5f}, robe);
+        draw(b.meshRing, f, {0.0f, 10.0f, 0.0f}, {9.2f, 0.9f, 9.2f}, gold); // cuff
+    }
+
+    if (b.nHead >= 0)
+    {
+        const glm::mat4 f = boneFrame(b.nHead);
+        const float headTop = 5.0f;                                                     // height of the top of the head above the head joint
+        const float headFwd = 0.8f;                                                     // forward/back position (+ is toward the face)
+        draw(b.cone, f, {0.0f, headTop, headFwd}, {4.4f, 4.8f, 4.4f}, hair);            // topknot
+        draw(b.meshRing, f, {0.0f, headTop - 0.6f, headFwd}, {3.4f, 1.4f, 3.4f}, gold); // crown band
+        draw(b.cube, f, {0.0f, headTop + 1.2f, headFwd}, {8.0f, 0.6f, 0.6f}, gold);     // hairpin
+    }
+
+    if (b.nSpine1 >= 0) // sword slung diagonally across the back
+    {
+        glm::mat4 f = boneFrame(b.nSpine1);
+        f = glm::translate(f, glm::vec3(-3.5f, -10.0f, -6.0f));
+        f = glm::rotate(f, glm::radians(-30.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+        draw(b.cube, f, {0.0f, 0.0f, 0.0f}, {1.0f, 24.0f, 0.5f}, blade);
+        draw(b.cube, f, {0.0f, 24.0f, 0.0f}, {4.5f, 0.9f, 1.4f}, gold); // guard
+        draw(b.cube, f, {0.0f, 24.9f, 0.0f}, {1.2f, 6.0f, 1.2f}, grip); // grip
+        draw(b.cube, f, {0.0f, 30.9f, 0.0f}, {1.8f, 1.0f, 1.8f}, jade); // pommel gem
+    }
+}
+
 void Character::cleanup()
 {
     if (impl_ && impl_->programID)
         glDeleteProgram(impl_->programID);
     if (impl_ && impl_->depthProgram)
         glDeleteProgram(impl_->depthProgram);
+    if (impl_)
+    {
+        impl_->cube.cleanup();
+        impl_->cone.cleanup();
+        impl_->meshSleeve.cleanup();
+        impl_->meshThigh.cleanup();
+        impl_->meshShin.cleanup();
+        impl_->meshSkirt.cleanup();
+        impl_->meshRing.cleanup();
+    }
+
     impl_.reset();
     loaded_ = false;
 }

@@ -5,6 +5,7 @@
 #include <string>
 
 class ShadowMap;
+class PropRenderer;
 
 // Skinned, animated glTF character (ported from Lab 4).
 class Character
@@ -17,6 +18,7 @@ public:
     void update(float animationTime, float dt, bool moving);
     void render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos);
     void cleanup();
+    void renderAccessories(const PropRenderer &props) const;
 
     // Placement in the world
     glm::vec3 position{0.0f, -16.41f, 120.0f};

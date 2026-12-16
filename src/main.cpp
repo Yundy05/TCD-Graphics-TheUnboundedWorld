@@ -113,9 +113,10 @@ int main()
 
     Character bot;
     bot.sunDirection = sunDirection;
-    if (!bot.load(std::string(DAO_ASSET_DIR) + "/models/bot/bot.gltf",
-                  std::string(DAO_SHADER_DIR) + "/character/char.vert",
-                  std::string(DAO_SHADER_DIR) + "/world/prop.frag"))
+    if (!bot.load(
+            std::string(DAO_ASSET_DIR) + "/models/bot/bot.gltf",
+            std::string(DAO_SHADER_DIR) + "/character/char.vert",
+            std::string(DAO_SHADER_DIR) + "/character/char.frag"))
     {
         std::cerr << "Character failed to load; continuing without it." << std::endl;
     }
@@ -233,6 +234,8 @@ int main()
         props.begin(viewProj, camera.position);
         worldRenderer.render(props, world.activeProps());
         bot.render(viewProj, camera.position);
+        props.begin(viewProj, camera.position); // bot.render switched shader programs, so bind the prop one again
+        bot.renderAccessories(props);
 
         if (rt.enabled)
         {
@@ -240,6 +243,9 @@ int main()
             bot.mirrored = true;
             glFrontFace(GL_CW); // mirroring flips the triangle winding
             bot.render(viewProj, camera.position);
+            props.begin(viewProj, camera.position);
+            bot.renderAccessories(props);
+
             glFrontFace(GL_CCW);
             bot.mirrored = false;
             rt.endMirror();

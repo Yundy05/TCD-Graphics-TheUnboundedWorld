@@ -7,7 +7,7 @@ layout(location = 4) in vec4 vertexWeights;
 uniform mat4 lightVP;
 uniform mat4 model;
 
-const int MAX_JOINTS = 50;
+const int MAX_JOINTS = 128;
 uniform mat4 jointMatrices[MAX_JOINTS];
 
 void main() {

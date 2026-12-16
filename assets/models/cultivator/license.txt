@@ -1,0 +1,11 @@
+Model Information:
+* title:	MARTIAL ARTIST
+* source:	https://sketchfab.com/3d-models/martial-artist-c397eccc73fd4119974097374a585f0c
+* author:	mehmetserdartekin (https://sketchfab.com/mehmetserdartekin)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "MARTIAL ARTIST" (https://sketchfab.com/3d-models/martial-artist-c397eccc73fd4119974097374a585f0c) by mehmetserdartekin (https://sketchfab.com/mehmetserdartekin) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
