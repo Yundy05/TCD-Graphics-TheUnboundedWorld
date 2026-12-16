@@ -34,6 +34,12 @@ public:
     float maxDistance = 600.0f;
     float collisionRadius = 7.0f;
     float collisionHeight = 68.0f;
+    float flySpeedMultiplier = 2.2f; // horizontal speed while flying (Shift still sprints on top)
+    float flyClimbSpeed = 220.0f;    // up/down speed while flying
+    float maxFlyHeight = 1200.0f;    // ceiling above the ground
+    float flyPoseRise = 0.0f;        // jump-pose blend used while flying: 1 = knees tucked, -1 = legs stretched
+    double doubleTapWindow = 0.30;   // seconds between Space taps that count as a double tap
+    bool isFlying() const { return flying_; }
 
     static void scrollCallback(GLFWwindow *window, double xoffset, double yoffset);
 
@@ -49,4 +55,8 @@ private:
     float vy_ = 0.0f;        // vertical velocity
     float jumpBlend_ = 0.0f; // 0 = on the ground, 1 = full jump pose
     bool spaceWasDown_ = false;
+    bool flying_ = false;
+    bool fWasDown_ = false;
+    double lastSpaceTap_ = -10.0;
+    float heightFollow_ = 0.5f; // how much of his altitude the camera tracks (0.5 jumping, 1 flying)
 };

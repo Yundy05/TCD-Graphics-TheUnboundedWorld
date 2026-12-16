@@ -49,14 +49,65 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
 
     const float previousFeetY = oldGround + height_;
 
-    // --- Jump physics ---
-    const bool onGround = (height_ <= 0.0f);
+    // --- Flight toggle: F key, or double-tap Space ---
     const bool spaceDown = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
-    if (onGround && spaceDown && !spaceWasDown_) // only on a fresh press
-        vy_ = jumpSpeed;
+    const bool spacePressed = spaceDown && !spaceWasDown_; // fresh press only
     spaceWasDown_ = spaceDown;
 
-    if (!onGround || vy_ > 0.0f)
+    const bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+    bool toggleFly = fDown && !fWasDown_;
+    fWasDown_ = fDown;
+
+    if (spacePressed)
+    {
+        const double nowT = glfwGetTime();
+        if (nowT - lastSpaceTap_ < doubleTapWindow)
+        {
+            toggleFly = true;
+            lastSpaceTap_ = -10.0; // a third tap must not count as another double tap
+        }
+        else
+        {
+            lastSpaceTap_ = nowT;
+        }
+    }
+
+    if (toggleFly)
+    {
+        flying_ = !flying_;
+        if (flying_ && height_ <= 0.0f)
+            vy_ = flyClimbSpeed * 0.5f; // small lift-off when starting from the ground
+    }
+
+    const bool downKey = glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS ||
+                         glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
+
+    // --- Jump / flight physics ---
+    const bool onGround = (height_ <= 0.0f);
+    if (!flying_ && onGround && spacePressed && !toggleFly)
+        vy_ = jumpSpeed;
+
+    if (flying_)
+    {
+        float wantVy = 0.0f;
+        if (spaceDown)
+            wantVy += flyClimbSpeed;
+        if (downKey)
+            wantVy -= flyClimbSpeed;
+
+        vy_ += (wantVy - vy_) * std::min(1.0f, 6.0f * dt); // eases in and out, no gravity
+        height_ += vy_ * dt;
+        height_ = std::min(height_, maxFlyHeight);
+
+        if (height_ <= 0.0f)
+        {
+            height_ = 0.0f;
+            vy_ = 0.0f;
+            if (wantVy < 0.0f)
+                flying_ = false; // lowered onto the ground: land and walk again
+        }
+    }
+    else if (!onGround || vy_ > 0.0f)
     {
         vy_ -= gravity * dt;
         height_ += vy_ * dt;
@@ -68,7 +119,7 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
     }
 
     // Tell the character how strongly to show the jump pose, and whether he is rising or falling
-    const float target = height_ > 0.0f ? 1.0f : 0.0f;
+    const float target = (height_ > 0.0f && !flying_) ? 1.0f : 0.0f;
     jumpBlend_ += glm::clamp(target - jumpBlend_, -12.0f * dt, 12.0f * dt);
     player.jumpWeight = jumpBlend_;
     player.jumpRise = glm::clamp(vy_ / jumpSpeed, -1.0f, 1.0f); // +1 rising, -1 falling
@@ -110,7 +161,7 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
     {
         dir = glm::normalize(dir);
         const bool sprint = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
-        speed = walkSpeed * (sprint ? sprintMultiplier : 1.0f);
+        speed = walkSpeed * (flying_ ? flySpeedMultiplier : 1.0f) * (sprint ? sprintMultiplier : 1.0f);
         const float distanceToMove = speed * dt;
         const int steps = std::max(
             1, static_cast<int>(std::ceil(distanceToMove / 2.0f)));
@@ -118,7 +169,7 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
         const glm::vec3 step = dir * (distanceToMove / steps);
 
         // A newly started jump already has a positive height_.
-        const bool followGround = wasGrounded && height_ <= 0.0f;
+        const bool followGround = wasGrounded && height_ <= 0.0f && !flying_;
 
         // The jump block has advanced height_ by this frame's vertical motion.
         const float airborneFeetY =
@@ -174,9 +225,12 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
     player.position.y = groundY_ + newGround + height_;
 
     // --- Place the camera behind and above the player ---
+    const float followGoal = flying_ ? 1.0f : 0.5f;
+    heightFollow_ += (followGoal - heightFollow_) * std::min(1.0f, 4.0f * dt); // eased, no snap
+
     target_ = glm::vec3(
         player.position.x,
-        newGround + targetHeight + 0.5f * height_,
+        newGround + targetHeight + heightFollow_ * height_,
         player.position.z);
 
     const glm::vec3 look(
@@ -189,7 +243,7 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
         position.y,
         terrain::height(position.x, position.z) + 8.0f); // stay above the hills
 
-    return speed;
+    return flying_ ? 0.0f : speed; // idle pose while flying, even when moving
 }
 
 glm::mat4 FollowCamera::view() const
