@@ -24,8 +24,8 @@ public:
 
     glm::vec3 sunDirection{-0.4f, -1.0f, -0.3f};
     glm::vec3 fogColor{0.72f, 0.80f, 0.86f}; // keep equal to Ground::fogColor and glClearColor
-    float fogStart = 800.0f;
-    float fogEnd = 2400.0f;
+    float fogStart = 500.0f;
+    float fogEnd = 1500.0f;
 
 private:
     GLuint program_ = 0;

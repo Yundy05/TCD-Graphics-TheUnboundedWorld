@@ -9,7 +9,7 @@
 namespace
 {
     const int kGrid = 16;       // grid cells per side
-    const float kCell = 100.0f; // cell size in world units (grid covers 1600 x 1600)
+    const float kCell = 200.0f; // cell size in world units (grid covers 3200 x 3200)
     const int kCapacity = 64;   // primitives stored per cell
     const size_t kMaxPrims = 8192;
 
@@ -301,6 +301,8 @@ void RayTracePass::compute(GLuint depthTexture, const glm::mat4 &invViewProj, co
     glUniform3fv(loc("fogColor"), 1, &fogColor[0]);
     glUniform1f(loc("fogStart"), fogStart);
     glUniform1f(loc("fogEnd"), fogEnd);
+    glUniform1f(loc("mistDensity"), mistDensity);
+    glUniform1f(loc("mistFalloff"), mistFalloff);
     glUniform1i(loc("mirrorTex"), 3);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 

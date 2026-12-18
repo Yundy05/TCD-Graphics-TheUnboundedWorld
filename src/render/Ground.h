@@ -19,8 +19,8 @@ public:
 
     float tileSize = 50.0f;
     float halfSize = 2800.0f; // keep below the camera far plane (3000)
-    float fogStart = 800.0f;
-    float fogEnd = 2400.0f;
+    float fogStart = 500.0f;
+    float fogEnd = 1500.0f;
     glm::vec3 fogColor{0.72f, 0.80f, 0.86f}; // must match glClearColor in main.cpp
     glm::vec3 sunDirection{-0.5f, -0.4f, -0.5f};
     GLuint texture = 0;

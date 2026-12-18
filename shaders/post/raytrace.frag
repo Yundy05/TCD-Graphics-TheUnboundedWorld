@@ -22,6 +22,8 @@ uniform float time;
 uniform vec3 fogColor;
 uniform float fogStart;
 uniform float fogEnd;
+uniform float mistDensity;
+uniform float mistFalloff;
 
 const float CHUNK = 400.0;
 const float POOL_CHANCE = 0.3;
@@ -261,6 +263,23 @@ vec3 skyColor(vec3 r) {
 
 float fogAmount(float dist) { return clamp((dist - fogStart) / (fogEnd - fogStart), 0.0, 1.0); }
 
+// 1 = the ground here is clearly visible, 0 = fully hidden by fog or mist.
+float fogVisibility(vec3 P) {
+    vec3 fromPlayer = P - botInfo.xyz;
+    float pd = length(fromPlayer);
+
+    float ft = clamp((pd - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+    float fdist = 1.0 - exp(-4.0 * ft * ft);
+    fdist = mix(fdist, 1.0, smoothstep(0.8, 1.0, ft));
+
+    float tt = mistFalloff * fromPlayer.y;
+    float mf = abs(tt) > 1e-4 ? (1.0 - exp(-tt)) / tt : 1.0;
+    float fmist = 1.0 - exp(-mistDensity * exp(-mistFalloff * botInfo.y) * pd * mf);
+
+    return (1.0 - fdist) * (1.0 - fmist);
+}
+
+
 void main() {
     outPool = vec4(0.0);
     float d = texture(depthTex, uv).r;
@@ -309,7 +328,8 @@ void main() {
     }
     // surfaces facing away from the sun are already dark, don't darken them twice
     float weight = clamp(ndl * 2.0, 0.0, 1.0);
-    outShadow = vec4(1.0 - (1.0 - shadow) * weight, dist, 0.0, 1.0);
+    outShadow = vec4(1.0 - (1.0 - shadow) * weight * fogVisibility(P), dist, 0.0, 1.0);
+
 
     // pool reflection, only for ground pixels inside a pool
     if (P.y < 1.0 + 0.002 * dist) {
@@ -345,7 +365,7 @@ void main() {
             vec3 col = mix(water, refl, 0.25 + 0.75 * fres);
             col *= mix(1.0, 0.7, rim);   // darker toward the shore
             col = mix(col, fogColor, fogAmount(dist));
-            outPool = vec4(col, mask);
+            outPool = vec4(col, mask * fogVisibility(P));
         }
     }
 }

@@ -94,8 +94,10 @@ void ControlPanel::draw(BloomPass &bloom, SSAOPass &ssao, RayTracePass &rt, size
     if (ImGui::CollapsingHeader("Shadows", ImGuiTreeNodeFlags_DefaultOpen))
     {
         Atmosphere &a = atmosphere();
-        ImGui::SliderFloat("Shadow distance", &a.shadowRadius, 400.0f, 2500.0f, "%.0f");
-        ImGui::Text("Sharpness: %.2f units per texel", 2.0f * a.shadowRadius / 4096.0f);
+        ImGui::SliderFloat("Near distance", &a.shadowRadius, 150.0f, 1000.0f, "%.0f");
+        ImGui::SliderFloat("Far distance", &a.shadowFarRadius, 1000.0f, 4000.0f, "%.0f");
+        ImGui::Text("Units per texel: %.2f near, %.2f far",
+                    2.0f * a.shadowRadius / 4096.0f, 2.0f * a.shadowFarRadius / 4096.0f);
     }
 
     if (ImGui::CollapsingHeader("Bloom", ImGuiTreeNodeFlags_DefaultOpen))

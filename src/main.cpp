@@ -9,6 +9,8 @@
 #include <iostream>
 #include <sstream>
 #include <cmath>
+#include <vector>
+#include <algorithm>
 
 #include "app/Config.h"
 #include "camera/Camera.h"
@@ -60,6 +62,12 @@ int main()
     glfwSetKeyCallback(window, keyCallback);
     glfwSetScrollCallback(window, FollowCamera::scrollCallback);
 
+    if (gladLoadGL(glfwGetProcAddress) == 0)
+    {
+        std::cerr << "Failed to initialise OpenGL context." << std::endl;
+        return -1;
+    }
+
     ControlPanel panel;
     if (!panel.init(window))
     {
@@ -69,18 +77,11 @@ int main()
     }
     bool tabWasDown = false;
 
-    if (gladLoadGL(glfwGetProcAddress) == 0)
-    {
-        std::cerr << "Failed to initialise OpenGL context." << std::endl;
-        return -1;
-    }
-
     glClearColor(0.72f, 0.80f, 0.86f, 1.0f); // pale morning-sky placeholder
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
 
     FollowCamera camera;
-    ChunkManager world(400.0f, 7);
 
     Ground ground;
     if (!ground.init(std::string(DAO_SHADER_DIR) + "/world/ground.vert",
@@ -183,6 +184,30 @@ int main()
         }
     }
 
+    const float chunkSize = 400.0f;
+    const int loadRadius = 5;
+    ChunkManager world(chunkSize, loadRadius);
+
+    // Fog must be fully opaque before the edge of the loaded world, or chunks visibly pop in.
+    // Worst case: the nearest unloaded chunk, with the player standing in the corner of his own chunk.
+    float safeDistance = 1e9f;
+    for (int dz = -loadRadius - 1; dz <= loadRadius + 1; ++dz)
+        for (int dx = -loadRadius - 1; dx <= loadRadius + 1; ++dx)
+            if (dx * dx + dz * dz > loadRadius * loadRadius)
+            {
+                const float nx = static_cast<float>(std::max(std::abs(dx) - 1, 0));
+                const float nz = static_cast<float>(std::max(std::abs(dz) - 1, 0));
+                safeDistance = std::min(safeDistance, std::sqrt(nx * nx + nz * nz) * chunkSize);
+            }
+    const float fogEndDist = safeDistance - 150.0f; // radius 4 -> about 980, radius 5 -> about 1450
+    const float fogStartDist = fogEndDist * 0.3f;
+    ground.fogStart = fogStartDist;
+    ground.fogEnd = fogEndDist;
+    props.fogStart = fogStartDist;
+    props.fogEnd = fogEndDist;
+    rt.fogStart = fogStartDist;
+    rt.fogEnd = fogEndDist;
+
     bool oWasDown = false, vWasDown = false;
 
     double lastTime = glfwGetTime();
@@ -190,6 +215,8 @@ int main()
     unsigned long frames = 0;
 
     float animTime = 0.0f;
+
+    std::vector<Prop> nearProps, farProps;
 
     while (!glfwWindowShouldClose(window))
     {
@@ -208,6 +235,8 @@ int main()
         const Atmosphere &atmo = atmosphere();
         const glm::vec3 keyDirection = atmo.lightTravel; // sun by day, moon by night
         rt.fogColor = atmo.fogColor;
+        rt.mistDensity = atmo.mistEnabled ? atmo.mistDensity : 0.0f;
+        rt.mistFalloff = atmo.mistFalloff;
 
         // Load collision props around the player before moving.
         world.update(bot.position);
@@ -220,25 +249,55 @@ int main()
         // Legs only animate while moving; playback rate scales with speed so feet match the ground
         animTime += dt * 2.0f * (moveSpeed / camera.walkSpeed);
         bot.update(animTime, dt, moveSpeed > 0.01f);
+        atmosphere().fogCenter = bot.position;
 
-        // Shadow box: centred on the player, so turning the camera never moves it
-        const float shadowRadius = atmo.shadowRadius;
+        // Two shadow maps centred on the player: a sharp near map and a wide far map
+        const float nearR = atmo.shadowRadius;
+        const float farR = std::max(atmo.shadowFarRadius, nearR * 1.5f);
         const glm::vec3 shadowFocus(bot.position.x, 0.0f, bot.position.z);
-        shadow.update(shadowFocus, keyDirection, shadowRadius);
+        shadow.update(shadowFocus, keyDirection, nearR, farR);
 
-        shadow.begin();
-        bot.renderDepth(shadow.lightVP());
+        // With ray tracing on, the ray tracer shadows props near the player (its grid reaches about
+        // 1600 units), so the maps only take props beyond 1400, where the mist hides the handover.
+        const float rtReach = rt.enabled ? 1400.0f : 0.0f;
 
-        if (!rt.enabled)
+        // A prop belongs in a map if any part of it can land inside that map's box (light-space test)
+        auto insideBox = [](const glm::mat4 &vp, float radius, const Prop &p)
         {
+            const glm::vec4 c = vp * glm::vec4(p.position, 1.0f);
+            const float limit = 1.0f + (120.0f + 160.0f * p.scale) / radius; // margin = the prop's own size
+            return std::abs(c.x / c.w) <= limit && std::abs(c.y / c.w) <= limit;
+        };
+
+        nearProps.clear();
+        farProps.clear();
+        for (const Prop &p : world.activeProps())
+        {
+            if (rtReach > 0.0f)
+            {
+                const float dx = p.position.x - bot.position.x;
+                const float dz = p.position.z - bot.position.z;
+                if (dx * dx + dz * dz < rtReach * rtReach)
+                    continue; // the ray tracer shadows this one
+            }
+            if (insideBox(shadow.lightVP(1), farR, p))
+                farProps.push_back(p);
+            if (insideBox(shadow.lightVP(0), nearR, p))
+                nearProps.push_back(p);
+        }
+
+        for (int c = 0; c < ShadowMap::kCascades; ++c)
+        {
+            shadow.begin(c);
+            bot.renderDepth(shadow.lightVP(c));
             if (propShadows)
             {
-                props.beginDepth(shadow.lightVP());
-                worldRenderer.render(props, world.activeProps());
+                props.beginDepth(shadow.lightVP(c));
+                worldRenderer.render(props, c == 0 ? nearProps : farProps);
                 props.endDepth();
             }
+            shadow.end();
         }
-        shadow.end();
 
         int fbW = 0, fbH = 0;
         glfwGetFramebufferSize(window, &fbW, &fbH);
@@ -283,6 +342,7 @@ int main()
             rt.compute(bloom.sceneDepthTexture(), glm::inverse(viewProj), camera.position, keyDirection,
                        bot.position, bot.uniformScale * 75.0f, static_cast<float>(glfwGetTime()));
         }
+
         bloom.rtOn = rt.enabled;
         bloom.rtShadowTex = rt.shadowTexture();
         bloom.rtPoolTex = rt.poolTexture();

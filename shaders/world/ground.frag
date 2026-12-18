@@ -10,9 +10,6 @@ uniform vec3 fogColor;
 uniform float tileSize;
 uniform float fogStart;
 uniform float fogEnd;
-uniform sampler2DShadow shadowMap;
-uniform mat4 lightVP;
-uniform float shadowTexel;   // 1.0 / shadow map size
 uniform vec3 sunDirection;
 uniform sampler2D groundTex;
 uniform vec3 sunColor;
@@ -23,6 +20,50 @@ uniform float mistFalloff;   // how quickly it thins with height
 uniform float mistNoise;     // 0 = even, 1 = patchy
 uniform vec3 mistColor;
 uniform vec2 mistWind;       // drift offset in world units
+uniform sampler2DShadow shadowMap;      // near cascade: sharp, around the player
+uniform sampler2DShadow shadowMapFar;   // far cascade: wide, covers the distance
+uniform mat4 lightVP;
+uniform mat4 lightVPFar;
+uniform float shadowTexel;              // 1 / shadow map size (same for both)
+uniform float shadowWorldTexel;         // world units per texel, near map
+uniform float shadowWorldTexelFar;      // world units per texel, far map
+uniform vec3 fogCenter;      // the player: fog is measured from here, not from the camera
+uniform vec3 zenithColor;    // sky colour overhead
+uniform vec3 skyToSun;       // unit vector toward the sun
+uniform vec3 skyGlow;        // sun glow colour, as the sky draws it
+
+
+float shadowLookup(sampler2DShadow map, mat4 vp, vec3 p, float bias, out float edge) {
+    vec4 lp = vp * vec4(p, 1.0);
+    vec3 proj = lp.xyz / lp.w * 0.5 + 0.5;
+    edge = max(abs(proj.x - 0.5), abs(proj.y - 0.5)) * 2.0;
+    if (edge >= 1.0 || proj.z > 1.0) return 1.0;
+
+    float sum = 0.0;
+    for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y)
+            sum += texture(map, vec3(proj.xy + vec2(x, y) * shadowTexel, proj.z - bias));
+    return sum / 9.0;
+}
+
+// 1.0 = fully lit, 0.0 = fully shadowed. L points TOWARD the light.
+float shadowFactor(vec3 wPos, vec3 n, vec3 L) {
+    float slope = 1.0 - clamp(dot(n, L), 0.0, 1.0);
+
+    float edgeNear;
+    float sNear = shadowLookup(shadowMap, lightVP,
+                               wPos + n * (shadowWorldTexel * (1.3 + 3.8 * slope)), 0.0005, edgeNear);
+
+    // hand over from the sharp near map to the wide far map as the near map runs out
+    float w = smoothstep(0.40, 0.92, edgeNear);
+    if (w <= 0.0) return sNear;
+
+    float edgeFar;
+    float sFar = shadowLookup(shadowMapFar, lightVPFar,
+                              wPos + n * (shadowWorldTexelFar * (0.9 + 2.2 * slope)), 0.00025, edgeFar);
+    sFar = mix(sFar, 1.0, smoothstep(0.85, 1.0, edgeFar)); // fade out at the far map's own edge
+    return mix(sNear, sFar, w);
+}
 
 float mHash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -51,49 +92,45 @@ float mFbm(vec2 p) {
 vec3 applyMist(vec3 colour, vec3 wPos) {
     if (mistDensity <= 0.0) return colour;
 
-    vec3 rd = wPos - cameraPos;
-    float d = length(rd);
+    // Everything is measured from the player, so orbiting the camera never moves the mist
+    float d = length(wPos - fogCenter);
+    float dy = wPos.y - fogCenter.y;
 
-    // Exponential height fog, integrated exactly along the view ray
-    float t = mistFalloff * rd.y;
+    // Exponential height fog, integrated exactly along the line from the player to the point
+    float t = mistFalloff * dy;
     float f = abs(t) > 1e-4 ? (1.0 - exp(-t)) / t : 1.0;
 
     // Drifting patches so it reads as mist rather than a flat haze
     float n = mFbm((wPos.xz + mistWind) * 0.0035);
     float patch = mix(1.0, 0.25 + 1.5 * n, mistNoise);
 
-    float amount = mistDensity * patch * exp(-mistFalloff * cameraPos.y) * d * f;
+    float amount = mistDensity * patch * exp(-mistFalloff * fogCenter.y) * d * f;
     float fog = 1.0 - exp(-amount);
 
-    // Brighter when looking toward the light
-    vec3 viewDir = rd / max(d, 0.001);
-    float toward = pow(max(dot(viewDir, normalize(-sunDirection)), 0.0), 6.0);
+    // A gentle glow toward the light (kept small so it doesn't visibly change as you turn)
+    vec3 viewDir = normalize(wPos - cameraPos);
+    float toward = pow(max(dot(viewDir, skyToSun), 0.0), 6.0);
 
-    return mix(colour, mistColor * (1.0 + 0.8 * toward), fog);
+    return mix(colour, mistColor * (1.0 + 0.25 * toward), fog);
 }
 
+// The exact colour sky.frag draws in this direction: horizon-to-zenith gradient plus the sun glow
+vec3 skyFogColour(vec3 viewDir) {
+    float g = pow(clamp(viewDir.y, 0.0, 1.0), 0.45);
+    vec3 sky = mix(fogColor, zenithColor, g);
+    float s = max(dot(viewDir, skyToSun), 0.0);
+    sky += skyGlow * (pow(s, 64.0) * 0.35 + pow(s, 8.0) * 0.12);
+    return min(sky, vec3(1.0));
+}
 
-
-
-
-// 1.0 = fully lit, 0.0 = fully shadowed. L points TOWARD the sun.
-float shadowFactor(vec3 wPos, vec3 n, vec3 L) {
-    float cosT = clamp(dot(n, L), 0.0, 1.0);
-    vec3 p = wPos + n * (0.5 + 1.5 * (1.0 - cosT));   // normal-offset bias (world units)
-
-    vec4 lp = lightVP * vec4(p, 1.0);
-    vec3 proj = lp.xyz / lp.w * 0.5 + 0.5;
-    if (proj.z > 1.0) return 1.0;
-
-    float sum = 0.0;
-    for (int x = -1; x <= 1; ++x)
-        for (int y = -1; y <= 1; ++y)
-            sum += texture(shadowMap, vec3(proj.xy + vec2(x, y) * shadowTexel, proj.z - 0.0005));
-    float shadow = sum / 9.0;
-
-    // Fade out near the edge of the map so there is no visible cut-off
-    float edge = max(abs(proj.x - 0.5), abs(proj.y - 0.5)) * 2.0;
-    return mix(shadow, 1.0, smoothstep(0.55, 0.95, edge));
+// Distance fog toward the sky, measured from the player. Eases in, finishes smoothly at fogEnd.
+vec3 applyDistanceFog(vec3 colour, vec3 wPos) {
+    vec3 rd = wPos - cameraPos;
+    float dist = length(wPos - fogCenter);
+    float t = clamp((dist - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+    float f = 1.0 - exp(-4.0 * t * t);
+    f = mix(f, 1.0, smoothstep(0.8, 1.0, t));
+    return mix(colour, skyFogColour(rd / max(length(rd), 0.001)), f);
 }
 
 void main() {
@@ -116,13 +153,9 @@ void main() {
     vec3 ambient = mix(ambientGround, ambientSky, 0.5 + 0.5 * n.y);
     colour *= ambient * 0.9 + sunColor * diffuse * 0.55 * lit;
 
-
-
-    // Distance fog toward the sky colour
-    float dist = length(worldPos - cameraPos);
-    float fog = clamp((dist - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
-    colour = mix(colour, fogColor, fog);
+    // Ground haze first, then distance fog into the sky
     colour = applyMist(colour, worldPos);
+    colour = applyDistanceFog(colour, worldPos);
 
     finalColor = vec4(colour, 1.0);
 }

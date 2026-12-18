@@ -16,11 +16,12 @@ public:
     float sunScale = 1.0f;
     float ambientScale = 1.0f;
     bool mistEnabled = true;
-    float mistDensity = 0.0012f;  // thickness of the fog at y = 0
-    float mistFalloff = 0.010f;   // how fast it thins with height (higher = hugs the ground)
-    float mistNoise = 0.6f;       // 0 = even fog, 1 = very patchy
-    float mistWindSpeed = 8.0f;   // drift speed of the patches
-    float shadowRadius = 1500.0f; // how far from the player shadows are drawn
+    float mistDensity = 0.0012f;     // thickness of the fog at y = 0
+    float mistFalloff = 0.010f;      // how fast it thins with height (higher = hugs the ground)
+    float mistNoise = 0.6f;          // 0 = even fog, 1 = very patchy
+    float mistWindSpeed = 8.0f;      // drift speed of the patches
+    float shadowRadius = 450.0f;     // near (sharp) shadow map reach around the player
+    float shadowFarRadius = 2600.0f; // far shadow map reach
 
     // ---- derived by update() ----
     glm::vec3 toSun{0.5f, 0.7f, 0.45f};          // unit vector at the sun (below the horizon at night)
@@ -36,6 +37,8 @@ public:
     glm::vec3 mistColor{0.71f, 0.83f, 0.89f};
     glm::vec2 mistWind{0.0f};
     float clock = 0.0f;
+    glm::vec3 fogCenter{0.0f}; // set from main every frame: fog and mist are measured from here (the player)
+    glm::vec3 skyGlow{0.0f};   // the sun's glow colour
 
     void update(float dt)
     {
@@ -51,6 +54,9 @@ public:
         const float a = (timeOfDay - 6.0f) / 24.0f * 6.28318531f;
         toSun = glm::normalize(glm::vec3(std::cos(a) * 0.85f, std::sin(a), 0.45f));
         const float e = toSun.y; // elevation: 0 at the horizon, 1 straight up
+                                 // Same tint and fade as sky.frag, so distant fog can match the sky behind it exactly
+        skyGlow = glm::mix(glm::vec3(1.0f, 0.55f, 0.30f), glm::vec3(1.0f, 0.92f, 0.75f), smooth(0.0f, 0.35f, e)) *
+                  smooth(-0.05f, 0.08f, e);
 
         // Sky colours: night -> dusk/dawn -> day
         const glm::vec3 nightH(0.05f, 0.06f, 0.13f), nightZ(0.01f, 0.015f, 0.05f);
@@ -106,6 +112,10 @@ public:
         set3("ambientGround", ambientGround);
         set3("fogColor", fogColor);
         set3("sunDirection", lightTravel);
+        set3("fogCenter", fogCenter);
+        set3("zenithColor", zenith);
+        set3("skyToSun", toSun);
+        set3("skyGlow", skyGlow);
 
         auto set1 = [&](const char *name, float v)
         {

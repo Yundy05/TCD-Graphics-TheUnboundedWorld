@@ -30,8 +30,8 @@ public:
     glm::vec3 colour{0.80f, 0.78f, 0.72f};
     glm::vec3 sunDirection{-0.5f, -0.4f, -0.5f};
     glm::vec3 fogColor{0.72f, 0.80f, 0.86f};
-    float fogStart = 800.0f;
-    float fogEnd = 2400.0f;
+    float fogStart = 500.0f;
+    float fogEnd = 1500.0f;
 
     bool loadDepthShader(const std::string &vertPath, const std::string &fragPath);
     void renderDepth(const glm::mat4 &lightVP);

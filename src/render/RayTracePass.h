@@ -25,8 +25,10 @@ public:
     float sunAngularRadius = 0.05f; // radians: bigger = softer, wider penumbra
     float shadowStrength = 0.6f;    // how dark a full shadow is
     glm::vec3 fogColor{0.72f, 0.80f, 0.86f};
-    float fogStart = 400.0f; // set these to the values your ground shader uses
+    float fogStart = 500.0f;
     float fogEnd = 1500.0f;
+    float mistDensity = 0.0f; // set from main each frame
+    float mistFalloff = 0.01f;
     void beginMirror(); // start drawing the mirrored bot into its own buffer
     void endMirror();
 

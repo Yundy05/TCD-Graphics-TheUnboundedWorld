@@ -13,5 +13,5 @@ namespace config
     constexpr int kWindowHeight = 720;
     constexpr float kFoVDegrees = 45.0f;
     constexpr float kZNear = 5.0f;
-    constexpr float kZFar = 3000.0f;
+    constexpr float kZFar = 2400.0f;
 } // namespace config
