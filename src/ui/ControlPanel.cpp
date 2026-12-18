@@ -1,6 +1,6 @@
 #include "ui/ControlPanel.h"
 
-#include <glad/gl.h> 
+#include <glad/gl.h>
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -9,6 +9,7 @@
 #include "render/BloomPass.h"
 #include "render/SSAOPass.h"
 #include "render/RayTracePass.h"
+#include "render/Atmosphere.h"
 
 bool ControlPanel::init(GLFWwindow *window)
 {
@@ -51,11 +52,50 @@ void ControlPanel::draw(BloomPass &bloom, SSAOPass &ssao, RayTracePass &rt, size
 
     const ImGuiIO &io = ImGui::GetIO();
 
+    if (ImGui::CollapsingHeader("Time of day", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        Atmosphere &a = atmosphere();
+        ImGui::Checkbox("Advance time", &a.autoAdvance);
+        ImGui::SliderFloat("Hour", &a.timeOfDay, 0.0f, 24.0f, "%.1f h");
+        ImGui::SliderFloat("Speed (hours/min)", &a.hoursPerMinute, 0.5f, 120.0f, "%.1f",
+                           ImGuiSliderFlags_Logarithmic);
+        if (ImGui::Button("Dawn"))
+            a.timeOfDay = 6.0f;
+        ImGui::SameLine();
+        if (ImGui::Button("Noon"))
+            a.timeOfDay = 12.0f;
+        ImGui::SameLine();
+        if (ImGui::Button("Dusk"))
+            a.timeOfDay = 18.0f;
+        ImGui::SameLine();
+        if (ImGui::Button("Midnight"))
+            a.timeOfDay = 0.0f;
+        ImGui::SliderFloat("Sun strength", &a.sunScale, 0.0f, 2.0f);
+        ImGui::SliderFloat("Ambient light", &a.ambientScale, 0.2f, 3.0f);
+    }
+
     if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::Text("%.1f FPS  (%.2f ms)", io.Framerate, 1000.0f / io.Framerate);
         ImGui::Text("Chunks loaded: %zu", chunks);
         ImGui::Text("Props loaded:  %zu", props);
+    }
+
+    if (ImGui::CollapsingHeader("Mist", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        Atmosphere &a = atmosphere();
+        ImGui::Checkbox("Enabled##mist", &a.mistEnabled);
+        ImGui::SliderFloat("Density", &a.mistDensity, 0.0f, 0.004f, "%.4f");
+        ImGui::SliderFloat("Height falloff", &a.mistFalloff, 0.002f, 0.03f, "%.3f");
+        ImGui::SliderFloat("Patchiness", &a.mistNoise, 0.0f, 1.0f);
+        ImGui::SliderFloat("Drift speed", &a.mistWindSpeed, 0.0f, 40.0f);
+    }
+
+    if (ImGui::CollapsingHeader("Shadows", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        Atmosphere &a = atmosphere();
+        ImGui::SliderFloat("Shadow distance", &a.shadowRadius, 400.0f, 2500.0f, "%.0f");
+        ImGui::Text("Sharpness: %.2f units per texel", 2.0f * a.shadowRadius / 4096.0f);
     }
 
     if (ImGui::CollapsingHeader("Bloom", ImGuiTreeNodeFlags_DefaultOpen))

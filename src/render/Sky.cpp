@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "render/shader.h"
+#include "render/Atmosphere.h"
 
 bool Sky::init(const std::string &vertPath, const std::string &fragPath)
 {
@@ -36,6 +37,7 @@ void Sky::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     glUniform3fv(sunLoc_, 1, &sunDirection[0]);
     glUniform3fv(horizonLoc_, 1, &horizonColor[0]);
     glUniform3fv(zenithLoc_, 1, &zenithColor[0]);
+    glUniform1f(glGetUniformLocation(program_, "starAmount"), atmosphere().nightness);
 
     glBindVertexArray(vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);

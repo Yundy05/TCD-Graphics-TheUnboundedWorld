@@ -21,6 +21,7 @@
 #include "render/ShadowMap.h"
 #include "render/Mesh.h"
 #include "render/PropRenderer.h"
+#include "render/Atmosphere.h"
 
 #define BUFFER_OFFSET(i) ((char *)NULL + (i))
 
@@ -1088,7 +1089,7 @@ void Character::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
 
     if (b.regionLoc >= 0)
         glUniform1iv(b.regionLoc, static_cast<GLsizei>(b.jointRegion.size()), b.jointRegion.data());
-
+    atmosphere().uploadCurrent();
     b.drawModel(b.primitiveObjects, b.model);
 }
 

@@ -27,6 +27,7 @@
 #include "render/SSAOPass.h"
 #include "render/RayTracePass.h"
 #include "ui/ControlPanel.h"
+#include "render/Atmosphere.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -203,6 +204,11 @@ int main()
         tabWasDown = tabDown;
         camera.uiWantsMouse = panel.wantsMouse();
 
+        atmosphere().update(dt);
+        const Atmosphere &atmo = atmosphere();
+        const glm::vec3 keyDirection = atmo.lightTravel; // sun by day, moon by night
+        rt.fogColor = atmo.fogColor;
+
         // Load collision props around the player before moving.
         world.update(bot.position);
 
@@ -215,16 +221,11 @@ int main()
         animTime += dt * 2.0f * (moveSpeed / camera.walkSpeed);
         bot.update(animTime, dt, moveSpeed > 0.01f);
 
-        // Shadow box: big, and shifted ahead of the camera so most coverage is in view
-        const glm::mat4 viewMat = camera.view();
-        glm::vec3 fwd = -glm::vec3(viewMat[0][2], viewMat[1][2], viewMat[2][2]);
-        fwd.y = 0.0f;
-        fwd = glm::length(fwd) > 1e-4f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, -1.0f);
+        // Shadow box: centred on the player, so turning the camera never moves it
+        const float shadowRadius = atmo.shadowRadius;
+        const glm::vec3 shadowFocus(bot.position.x, 0.0f, bot.position.z);
+        shadow.update(shadowFocus, keyDirection, shadowRadius);
 
-        const float shadowRadius = 800.0f;
-        const glm::vec3 shadowFocus(camera.position.x + fwd.x * shadowRadius * 0.5f, 0.0f,
-                                    camera.position.z + fwd.z * shadowRadius * 0.5f);
-        shadow.update(shadowFocus, sunDirection, shadowRadius);
         shadow.begin();
         bot.renderDepth(shadow.lightVP());
 
@@ -251,12 +252,18 @@ int main()
                                                 config::kZNear, config::kZFar);
         const glm::mat4 viewProj = proj * camera.view();
 
+        sky.sunDirection = -atmo.toSun; // the sky draws the sun
+        sky.horizonColor = atmo.horizon;
+        sky.zenithColor = atmo.zenith;
+
         sky.render(viewProj, camera.position);
         ground.render(viewProj, camera.position);
         props.begin(viewProj, camera.position);
+        atmo.uploadCurrent();
         worldRenderer.render(props, world.activeProps());
         bot.render(viewProj, camera.position);
         props.begin(viewProj, camera.position); // bot.render switched shader programs, so bind the prop one again
+        atmo.uploadCurrent();
         bot.renderAccessories(props);
 
         if (rt.enabled)
@@ -266,19 +273,20 @@ int main()
             glFrontFace(GL_CW); // mirroring flips the triangle winding
             bot.render(viewProj, camera.position);
             props.begin(viewProj, camera.position);
+            atmo.uploadCurrent();
             bot.renderAccessories(props);
 
             glFrontFace(GL_CCW);
             bot.mirrored = false;
             rt.endMirror();
             rt.updateScene(world.activeProps(), bot.position);
-            rt.compute(bloom.sceneDepthTexture(), glm::inverse(viewProj), camera.position, sunDirection,
+            rt.compute(bloom.sceneDepthTexture(), glm::inverse(viewProj), camera.position, keyDirection,
                        bot.position, bot.uniformScale * 75.0f, static_cast<float>(glfwGetTime()));
         }
         bloom.rtOn = rt.enabled;
         bloom.rtShadowTex = rt.shadowTexture();
         bloom.rtPoolTex = rt.poolTexture();
-        bloom.rtShadowStrength = rt.shadowStrength;
+        bloom.rtShadowStrength = rt.shadowStrength * atmo.shadowFade;
 
         if (ssao.enabled)
             ssao.compute(bloom.sceneDepthTexture(), proj);

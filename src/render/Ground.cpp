@@ -8,6 +8,7 @@
 #include "render/shader.h"
 #include "render/ShadowMap.h"
 #include "world/Terrain.h"
+#include "render/Atmosphere.h"
 
 bool Ground::init(const std::string &vertPath, const std::string &fragPath)
 {
@@ -146,6 +147,7 @@ void Ground::render(const glm::mat4 &viewProj, const glm::vec3 &cameraPos)
     glUniform1f(fogStartLoc_, fogStart);
     glUniform1f(fogEndLoc_, fogEnd);
     glUniform3fv(sunLoc_, 1, &sunDirection[0]);
+    atmosphere().uploadCurrent();
 
     glBindVertexArray(vao_);
     glDrawElements(

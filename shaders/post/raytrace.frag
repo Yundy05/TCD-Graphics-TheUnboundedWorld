@@ -25,8 +25,11 @@ uniform float fogEnd;
 
 const float CHUNK = 400.0;
 const float POOL_CHANCE = 0.3;
-const vec3 HORIZON = vec3(0.72, 0.80, 0.86);
-const vec3 ZENITH = vec3(0.30, 0.50, 0.85);
+
+// sky colours follow the time of day: the horizon equals the fog colour, the zenith is derived from it
+#define HORIZON fogColor
+#define ZENITH (fogColor * vec3(0.42, 0.625, 0.99))
+
 
 // 4x4 ordered pattern, gives each pixel a different slice of the sun disc
 const float BAYER[16] = float[16](
