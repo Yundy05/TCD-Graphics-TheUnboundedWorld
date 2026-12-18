@@ -40,6 +40,7 @@ public:
     float flyPoseRise = 0.0f;        // jump-pose blend used while flying: 1 = knees tucked, -1 = legs stretched
     double doubleTapWindow = 0.30;   // seconds between Space taps that count as a double tap
     bool isFlying() const { return flying_; }
+    bool uiWantsMouse = false; // set by main while the cursor is over the panel
 
     static void scrollCallback(GLFWwindow *window, double xoffset, double yoffset);
 

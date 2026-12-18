@@ -36,7 +36,8 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
         distance -= zoomSpeed * dt;
     if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS)
         distance += zoomSpeed * dt;
-    distance -= g_scroll * 15.0f;
+    if (!uiWantsMouse)
+        distance -= g_scroll * 15.0f;
     g_scroll = 0.0f;
     distance = glm::clamp(distance, minDistance, maxDistance);
 
@@ -132,7 +133,7 @@ float FollowCamera::update(GLFWwindow *window, float dt, Character &player, cons
 
     double mx = 0.0, my = 0.0;
     glfwGetCursorPos(window, &mx, &my);
-    const bool mouseDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+    const bool mouseDown = !uiWantsMouse && glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
     if (mouseDown && dragging_)
     {
         yaw_ += static_cast<float>(mx - lastX_) * mouseSensitivity;

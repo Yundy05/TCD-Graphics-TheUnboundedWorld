@@ -26,6 +26,7 @@
 #include "render/BloomPass.h"
 #include "render/SSAOPass.h"
 #include "render/RayTracePass.h"
+#include "ui/ControlPanel.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -57,6 +58,15 @@ int main()
     glfwSetInputMode(window, GLFW_STICKY_KEYS, GL_TRUE);
     glfwSetKeyCallback(window, keyCallback);
     glfwSetScrollCallback(window, FollowCamera::scrollCallback);
+
+    ControlPanel panel;
+    if (!panel.init(window))
+    {
+        std::cerr << "Failed to initialise the control panel." << std::endl;
+        glfwTerminate();
+        return -1;
+    }
+    bool tabWasDown = false;
 
     if (gladLoadGL(glfwGetProcAddress) == 0)
     {
@@ -186,6 +196,13 @@ int main()
         const float dt = static_cast<float>(now - lastTime);
         lastTime = now;
 
+        panel.beginFrame();
+        const bool tabDown = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
+        if (tabDown && !tabWasDown)
+            panel.visible = !panel.visible;
+        tabWasDown = tabDown;
+        camera.uiWantsMouse = panel.wantsMouse();
+
         // Load collision props around the player before moving.
         world.update(bot.position);
 
@@ -267,6 +284,9 @@ int main()
             ssao.compute(bloom.sceneDepthTexture(), proj);
         bloom.endScene(ssao.aoTexture(), ssao.enabled ? ssao.strength : 0.0f, ssao.showAO);
 
+        panel.draw(bloom, ssao, rt, world.activeChunks().size(), world.activeProps().size());
+        panel.render();
+
         const bool bDown = glfwGetKey(window, GLFW_KEY_B) == GLFW_PRESS;
         if (bDown && !bWasDown)
             bloom.enabled = !bloom.enabled;
@@ -311,6 +331,7 @@ int main()
     bloom.cleanup();
     ssao.cleanup();
     rt.cleanup();
+    panel.cleanup();
 
     glDeleteTextures(1, &grassTexture);
 
