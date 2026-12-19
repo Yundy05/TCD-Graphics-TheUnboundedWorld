@@ -55,6 +55,7 @@ add_executable(boundless_dao
   src/camera/FollowCamera.cpp
   src/render/RayTracePass.cpp
   src/ui/ControlPanel.cpp
+  src/render/QiParticles.cpp
 )
 
 target_include_directories(boundless_dao PRIVATE src)

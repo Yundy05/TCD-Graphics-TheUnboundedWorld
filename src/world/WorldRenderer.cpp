@@ -92,11 +92,11 @@ void WorldRenderer::render(const PropRenderer &r, const std::vector<Prop> &props
             break;
         }
         case PropType::Lantern:
-        {
             r.draw(cube_, modelOf(p, glm::vec3(0, 0, 0), glm::vec3(8 * s, 12 * s, 8 * s)),
-                   glm::vec3(1.0f, 0.75f, 0.35f));
+                   glm::vec3(1.0f, 0.75f, 0.35f) * 4.0f); // > 1.0 = glows
+            r.draw(cone_, modelOf(p, glm::vec3(0, 12 * s, 0), glm::vec3(13 * s, 6 * s, 13 * s)),
+                   glm::vec3(0.35f, 0.12f, 0.10f));
             break;
-        }
 
         case PropType::Boulder:
         {

@@ -30,6 +30,7 @@
 #include "render/RayTracePass.h"
 #include "ui/ControlPanel.h"
 #include "render/Atmosphere.h"
+#include "render/QiParticles.h"
 
 static void keyCallback(GLFWwindow *window, int key, int, int action, int)
 {
@@ -113,6 +114,14 @@ int main()
     Sky sky;
     if (!sky.init(std::string(DAO_SHADER_DIR) + "/world/sky.vert",
                   std::string(DAO_SHADER_DIR) + "/world/sky.frag"))
+    {
+        glfwTerminate();
+        return -1;
+    }
+
+    QiParticles qi;
+    if (!qi.init(std::string(DAO_SHADER_DIR) + "/world/qi.vert",
+                 std::string(DAO_SHADER_DIR) + "/world/qi.frag"))
     {
         glfwTerminate();
         return -1;
@@ -207,6 +216,9 @@ int main()
     props.fogEnd = fogEndDist;
     rt.fogStart = fogStartDist;
     rt.fogEnd = fogEndDist;
+    qi.boxSize = fogEndDist * 2.2f; // wide enough that the field reaches past where the fog hides everything
+    qi.fogStart = fogStartDist;
+    qi.fogEnd = fogEndDist;
 
     bool oWasDown = false, vWasDown = false;
 
@@ -250,6 +262,47 @@ int main()
         animTime += dt * 2.0f * (moveSpeed / camera.walkSpeed);
         bot.update(animTime, dt, moveSpeed > 0.01f);
         atmosphere().fogCenter = bot.position;
+
+        // Light from the nearest lanterns (the shaders take up to 8)
+        {
+            Atmosphere &a = atmosphere();
+            float bestD2[Atmosphere::kMaxLights];
+            const Prop *bestP[Atmosphere::kMaxLights];
+            int found = 0;
+            for (const Prop &p : world.activeProps())
+            {
+                if (p.type != PropType::Lantern)
+                    continue;
+                const float dx = p.position.x - bot.position.x;
+                const float dz = p.position.z - bot.position.z;
+                const float d2 = dx * dx + dz * dz;
+                if (found < Atmosphere::kMaxLights)
+                {
+                    bestD2[found] = d2;
+                    bestP[found++] = &p;
+                    continue;
+                }
+                int far = 0; // replace the farthest kept lantern if this one is closer
+                for (int i = 1; i < found; ++i)
+                    if (bestD2[i] > bestD2[far])
+                        far = i;
+                if (d2 < bestD2[far])
+                {
+                    bestD2[far] = d2;
+                    bestP[far] = &p;
+                }
+            }
+            a.lightCount = found;
+            for (int i = 0; i < found; ++i)
+            {
+                const Prop &p = *bestP[i];
+                const float phase = p.position.x * 0.37f + p.position.z * 0.73f;
+                const float flicker = 0.88f + 0.12f * std::sin(a.clock * 6.0f + phase) +
+                                      0.05f * std::sin(a.clock * 17.0f + phase * 2.0f);
+                const float bright = a.lanternGlow * (0.35f + 0.65f * a.nightness) * flicker;
+                a.lightPos[i] = glm::vec4(p.position.x, p.position.y + 6.0f * p.scale, p.position.z, bright);
+            }
+        }
 
         // Two shadow maps centred on the player: a sharp near map and a wide far map
         const float nearR = atmo.shadowRadius;
@@ -325,6 +378,9 @@ int main()
         atmo.uploadCurrent();
         bot.renderAccessories(props);
 
+        const float pixelScale = static_cast<float>(fbH) / (2.0f * std::tan(glm::radians(config::kFoVDegrees) * 0.5f));
+        qi.render(viewProj, camera.position, bot.position, atmo.clock, atmo.nightness, pixelScale, atmo.qiAmount);
+
         if (rt.enabled)
         {
             rt.beginMirror();
@@ -393,6 +449,7 @@ int main()
 
     ground.cleanup();
     sky.cleanup();
+    qi.cleanup();
 
     bot.cleanup();
     shadow.cleanup();

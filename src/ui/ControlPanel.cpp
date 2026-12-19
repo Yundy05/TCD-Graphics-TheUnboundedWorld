@@ -91,6 +91,14 @@ void ControlPanel::draw(BloomPass &bloom, SSAOPass &ssao, RayTracePass &rt, size
         ImGui::SliderFloat("Drift speed", &a.mistWindSpeed, 0.0f, 40.0f);
     }
 
+    if (ImGui::CollapsingHeader("Glow", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        Atmosphere &a = atmosphere();
+        ImGui::SliderFloat("Lantern light", &a.lanternGlow, 0.0f, 3.0f, "%.2f");
+        ImGui::SliderFloat("Lantern reach", &a.lanternRadius, 80.0f, 500.0f, "%.0f");
+        ImGui::SliderFloat("Ambient qi", &a.qiAmount, 0.0f, 1.0f, "%.2f");
+    }
+
     if (ImGui::CollapsingHeader("Shadows", ImGuiTreeNodeFlags_DefaultOpen))
     {
         Atmosphere &a = atmosphere();

@@ -22,6 +22,13 @@ public:
     float mistWindSpeed = 8.0f;      // drift speed of the patches
     float shadowRadius = 450.0f;     // near (sharp) shadow map reach around the player
     float shadowFarRadius = 2600.0f; // far shadow map reach
+    static constexpr int kMaxLights = 8;
+    float lanternGlow = 1.0f;     // panel: lantern brightness
+    float lanternRadius = 240.0f; // how far a lantern's light reaches
+    float qiAmount = 0.8f;        // panel: how much ambient qi (0..1)
+    int lightCount = 0;
+    glm::vec4 lightPos[kMaxLights]{}; // xyz position, w = brightness (with flicker)
+    glm::vec3 lightColor{1.0f, 0.68f, 0.30f};
 
     // ---- derived by update() ----
     glm::vec3 toSun{0.5f, 0.7f, 0.45f};          // unit vector at the sun (below the horizon at night)
@@ -130,6 +137,14 @@ public:
         const GLint windLoc = glGetUniformLocation(prog, "mistWind");
         if (windLoc >= 0)
             glUniform2fv(windLoc, 1, &mistWind[0]);
+        const GLint countLoc = glGetUniformLocation(prog, "lightCount");
+        if (countLoc >= 0)
+            glUniform1i(countLoc, lightCount);
+        const GLint posLoc = glGetUniformLocation(prog, "lightPos[0]");
+        if (posLoc >= 0 && lightCount > 0)
+            glUniform4fv(posLoc, lightCount, &lightPos[0].x);
+        set3("lightColor", lightColor);
+        set1("lightRadius", lanternRadius);
     }
 
 private:

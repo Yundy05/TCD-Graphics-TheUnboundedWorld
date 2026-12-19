@@ -31,6 +31,24 @@ uniform vec3 fogCenter;      // the player: fog is measured from here, not from 
 uniform vec3 zenithColor;    // sky colour overhead
 uniform vec3 skyToSun;       // unit vector toward the sun
 uniform vec3 skyGlow;        // sun glow colour, as the sky draws it
+uniform int lightCount;
+uniform vec4 lightPos[8];   // xyz position, w = brightness
+uniform vec3 lightColor;
+uniform float lightRadius;
+
+vec3 lanternLight(vec3 wPos, vec3 n) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < lightCount; ++i) {
+        vec3 d = lightPos[i].xyz - wPos;
+        float dist = length(d);
+        float att = clamp(1.0 - dist / lightRadius, 0.0, 1.0);
+        att *= att;
+        float ndl = max(dot(n, d / max(dist, 0.001)), 0.0) * 0.8 + 0.2; // wrapped, so shaded sides aren't black
+        sum += lightColor * lightPos[i].w * att * ndl;
+    }
+    return sum;
+}
+
 
 
 float shadowLookup(sampler2DShadow map, mat4 vp, vec3 p, float bias, out float edge) {
@@ -151,7 +169,7 @@ void main() {
 
     float diffuse = max(dot(n, L), 0.0);
     vec3 ambient = mix(ambientGround, ambientSky, 0.5 + 0.5 * n.y);
-    colour *= ambient * 0.9 + sunColor * diffuse * 0.55 * lit;
+    colour *= ambient * 0.9 + sunColor * diffuse * 0.55 * lit + lanternLight(worldPos, n);
 
     // Ground haze first, then distance fog into the sky
     colour = applyMist(colour, worldPos);
