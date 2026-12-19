@@ -108,6 +108,9 @@ int main()
         return -1;
     }
 
+    if (!props.loadMaterials(std::string(DAO_ASSET_DIR) + "/textures/props"))
+        std::cerr << "Some prop textures failed to load; those parts will look black." << std::endl;
+
     WorldRenderer worldRenderer;
     worldRenderer.init();
 

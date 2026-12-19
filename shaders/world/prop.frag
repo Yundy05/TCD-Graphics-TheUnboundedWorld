@@ -34,6 +34,50 @@ uniform int lightCount;
 uniform vec4 lightPos[8];   // xyz position, w = brightness
 uniform vec3 lightColor;
 uniform float lightRadius;
+uniform int material;   // 0 = plain colour, 1..9 = textured
+uniform sampler2D matTex1;  // bark
+uniform sampler2D matTex2;  // bamboo
+uniform sampler2D matTex3;  // boulder rock
+uniform sampler2D matTex4;  // mossy brick pillar
+uniform sampler2D matTex5;  // peak rock
+uniform sampler2D matTex6;  // plaster
+uniform sampler2D matTex7;  // brick
+uniform sampler2D matTex8;  // roof tiles
+uniform sampler2D matTex9;  // snow
+
+vec3 matSample(vec2 uv) {
+    if (material == 1) return texture(matTex1, uv).rgb;
+    if (material == 2) return texture(matTex2, uv).rgb;
+    if (material == 3) return texture(matTex3, uv).rgb;
+    if (material == 4) return texture(matTex4, uv).rgb;
+    if (material == 5) return texture(matTex5, uv).rgb;
+    if (material == 6) return texture(matTex6, uv).rgb;
+    if (material == 7) return texture(matTex7, uv).rgb;
+    if (material == 8) return texture(matTex8, uv).rgb;
+    return texture(matTex9, uv).rgb;
+}
+
+// World units covered by one repeat of each texture. Bigger = larger pattern.
+float matScale() {
+    if (material == 1) return 30.0;  // bark
+    if (material == 2) return 14.0;  // bamboo
+    if (material == 3) return 50.0;  // boulder
+    if (material == 4) return 40.0;  // pillar
+    if (material == 5) return 90.0;  // peak
+    if (material == 6) return 45.0;  // plaster
+    if (material == 7) return 35.0;  // brick
+    if (material == 8) return 28.0;  // roof
+    return 60.0;                      // snow
+}
+
+// Triplanar: project the texture along X, Y and Z in world space and blend by the surface normal
+vec3 triplanar(vec3 p, vec3 n) {
+    vec3 w = pow(abs(n), vec3(4.0));
+    w /= (w.x + w.y + w.z);
+    float s = matScale();
+    return matSample(p.zy / s) * w.x + matSample(p.xz / s) * w.y + matSample(p.xy / s) * w.z;
+}
+
 
 vec3 lanternLight(vec3 wPos, vec3 n) {
     vec3 sum = vec3(0.0);
@@ -164,9 +208,13 @@ void main() {
     float hemi = 0.5 + 0.5 * n.y;
     vec3 ambient = mix(ambientGround, ambientSky, hemi);
 
-    vec3 lit = colour * (ambient + sunColor * diffuse * 0.8 + lanternLight(worldPos, n));
+    vec3 albedo = colour;
+    if (material != 0)
+        albedo = triplanar(worldPos, n) * colour; // for textured parts, colour is just a brightness tint
+    vec3 lit = albedo * (ambient + sunColor * diffuse * 0.8 + lanternLight(worldPos, n));
+
     // Colours brighter than 1.0 mark glowing parts (lanterns): show them at full brightness so bloom picks them up
-    float emissive = step(1.0001, max(colour.r, max(colour.g, colour.b)));
+    float emissive = step(1.5, max(colour.r, max(colour.g, colour.b)));
     lit = mix(lit, colour, emissive);
 
 

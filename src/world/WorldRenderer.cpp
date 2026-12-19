@@ -46,22 +46,22 @@ void WorldRenderer::render(const PropRenderer &r, const std::vector<Prop> &props
     {
         const float s = p.scale;
         const float t = tintOf(p.position);
+        const glm::vec3 shade(t); // textured parts: colour is only a small brightness variation
 
         switch (p.type)
         {
         case PropType::Peak:
         {
-            // Grey rock cone with a white snow cap just proud of the surface
             r.draw(cone_, modelOf(p, glm::vec3(0, 0, 0), glm::vec3(60 * s, 110 * s, 60 * s)),
-                   glm::vec3(0.45f, 0.48f, 0.52f) * t);
+                   shade, PropRenderer::Peak);
             r.draw(cone_, modelOf(p, glm::vec3(0, 71.5f * s, 0), glm::vec3(21.8f * s, 39.3f * s, 21.8f * s)),
-                   glm::vec3(0.95f, 0.96f, 0.98f));
+                   glm::vec3(1.0f), PropRenderer::Snow);
             break;
         }
         case PropType::Pine:
         {
             r.draw(cube_, modelOf(p, glm::vec3(0, 0, 0), glm::vec3(5 * s, 22 * s, 5 * s)),
-                   glm::vec3(0.35f, 0.25f, 0.18f));
+                   glm::vec3(1.0f), PropRenderer::Bark);
             r.draw(cone_, modelOf(p, glm::vec3(0, 14 * s, 0), glm::vec3(28 * s, 70 * s, 28 * s)),
                    glm::vec3(0.18f, 0.38f, 0.27f) * t);
             r.draw(cone_, modelOf(p, glm::vec3(0, 45 * s, 0), glm::vec3(20 * s, 45 * s, 20 * s)),
@@ -70,12 +70,15 @@ void WorldRenderer::render(const PropRenderer &r, const std::vector<Prop> &props
         }
         case PropType::Pagoda:
         {
-            const glm::vec3 wall(0.85f, 0.80f, 0.68f);
-            const glm::vec3 roof(0.45f, 0.18f, 0.15f);
-            r.draw(cube_, modelOf(p, glm::vec3(0, 0, 0), glm::vec3(30 * s, 22 * s, 30 * s)), wall);
-            r.draw(cone_, modelOf(p, glm::vec3(0, 22 * s, 0), glm::vec3(50 * s, 14 * s, 50 * s)), roof);
-            r.draw(cube_, modelOf(p, glm::vec3(0, 36 * s, 0), glm::vec3(22 * s, 20 * s, 22 * s)), wall);
-            r.draw(cone_, modelOf(p, glm::vec3(0, 56 * s, 0), glm::vec3(40 * s, 12 * s, 40 * s)), roof);
+            const glm::vec3 white(1.0f);
+            r.draw(cube_, modelOf(p, glm::vec3(0, 0, 0), glm::vec3(30 * s, 22 * s, 30 * s)),
+                   white, PropRenderer::Brick);
+            r.draw(cone_, modelOf(p, glm::vec3(0, 22 * s, 0), glm::vec3(50 * s, 14 * s, 50 * s)),
+                   white, PropRenderer::Roof);
+            r.draw(cube_, modelOf(p, glm::vec3(0, 36 * s, 0), glm::vec3(22 * s, 20 * s, 22 * s)),
+                   white, PropRenderer::Plaster);
+            r.draw(cone_, modelOf(p, glm::vec3(0, 56 * s, 0), glm::vec3(40 * s, 12 * s, 40 * s)),
+                   white, PropRenderer::Roof);
             r.draw(cone_, modelOf(p, glm::vec3(0, 68 * s, 0), glm::vec3(10 * s, 26 * s, 10 * s)),
                    glm::vec3(0.85f, 0.70f, 0.25f));
             break;
@@ -84,11 +87,11 @@ void WorldRenderer::render(const PropRenderer &r, const std::vector<Prop> &props
         {
             // Slab with a grassy top, and an upside-down cone hanging below it
             r.draw(cube_, modelOf(p, glm::vec3(0, 0, 0), glm::vec3(60 * s, 12 * s, 60 * s)),
-                   glm::vec3(0.50f, 0.52f, 0.50f) * t);
+                   shade, PropRenderer::Boulder);
             r.draw(cube_, modelOf(p, glm::vec3(0, 12 * s, 0), glm::vec3(60 * s, 3 * s, 60 * s)),
                    glm::vec3(0.35f, 0.55f, 0.40f));
             r.draw(cone_, modelOf(p, glm::vec3(0, 0, 0), glm::vec3(56 * s, 60 * s, 56 * s), true),
-                   glm::vec3(0.42f, 0.40f, 0.38f) * t);
+                   shade, PropRenderer::Boulder);
             break;
         }
         case PropType::Lantern:
@@ -100,24 +103,14 @@ void WorldRenderer::render(const PropRenderer &r, const std::vector<Prop> &props
 
         case PropType::Boulder:
         {
-            r.draw(
-                cone_,
-                modelOf(p, {-3 * s, -2 * s, 0},
-                        {25 * s, 15 * s, 22 * s}),
-                glm::vec3(0.43f, 0.47f, 0.43f) * t);
-
-            r.draw(
-                cone_,
-                modelOf(p, {7 * s, -1 * s, 4 * s},
-                        {15 * s, 10 * s, 17 * s}),
-                glm::vec3(0.50f, 0.53f, 0.47f) * t);
+            r.draw(cone_, modelOf(p, {-3 * s, -2 * s, 0}, {25 * s, 15 * s, 22 * s}),
+                   shade, PropRenderer::Boulder);
+            r.draw(cone_, modelOf(p, {7 * s, -1 * s, 4 * s}, {15 * s, 10 * s, 17 * s}),
+                   shade, PropRenderer::Boulder);
 
             // Small mossy patch.
-            r.draw(
-                cone_,
-                modelOf(p, {-3 * s, 8 * s, 0},
-                        {10 * s, 4 * s, 9 * s}),
-                glm::vec3(0.25f, 0.36f, 0.19f) * t);
+            r.draw(cone_, modelOf(p, {-3 * s, 8 * s, 0}, {10 * s, 4 * s, 9 * s}),
+                   glm::vec3(0.25f, 0.36f, 0.19f) * t);
             break;
         }
 
@@ -131,68 +124,41 @@ void WorldRenderer::render(const PropRenderer &r, const std::vector<Prop> &props
                 const glm::vec3 o = offsets[i] * s;
                 const float h = (35.0f + 7.0f * i) * s;
 
-                r.draw(
-                    cube_,
-                    modelOf(p, o, {1.8f * s, h, 1.8f * s}),
-                    glm::vec3(0.29f, 0.46f, 0.19f) * t);
+                r.draw(cube_, modelOf(p, o, {1.8f * s, h, 1.8f * s}),
+                       shade, PropRenderer::Bamboo);
 
                 for (int j = 1; j <= 3; ++j)
                 {
-                    r.draw(
-                        cube_,
-                        modelOf(p, o + glm::vec3(0, h * j / 4.0f, 0),
-                                {2.1f * s, 0.6f * s, 2.1f * s}),
-                        glm::vec3(0.43f, 0.56f, 0.25f) * t);
+                    r.draw(cube_,
+                           modelOf(p, o + glm::vec3(0, h * j / 4.0f, 0), {2.1f * s, 0.6f * s, 2.1f * s}),
+                           glm::vec3(0.43f, 0.56f, 0.25f) * t);
                 }
 
-                r.draw(
-                    cone_,
-                    modelOf(p, o + glm::vec3(0, h * 0.55f, 0),
-                            {13 * s, 16 * s, 11 * s}),
-                    glm::vec3(0.19f, 0.37f, 0.18f) * t);
+                r.draw(cone_, modelOf(p, o + glm::vec3(0, h * 0.55f, 0), {13 * s, 16 * s, 11 * s}),
+                       glm::vec3(0.19f, 0.37f, 0.18f) * t);
             }
             break;
         }
 
         case PropType::Bush:
         {
-            r.draw(
-                cone_,
-                modelOf(p, {-4 * s, -1 * s, 0},
-                        {18 * s, 12 * s, 17 * s}),
-                glm::vec3(0.23f, 0.37f, 0.18f) * t);
-
-            r.draw(
-                cone_,
-                modelOf(p, {5 * s, -1 * s, 3 * s},
-                        {15 * s, 9 * s, 14 * s}),
-                glm::vec3(0.30f, 0.43f, 0.22f) * t);
+            r.draw(cone_, modelOf(p, {-4 * s, -1 * s, 0}, {18 * s, 12 * s, 17 * s}),
+                   glm::vec3(0.23f, 0.37f, 0.18f) * t);
+            r.draw(cone_, modelOf(p, {5 * s, -1 * s, 3 * s}, {15 * s, 9 * s, 14 * s}),
+                   glm::vec3(0.30f, 0.43f, 0.22f) * t);
             break;
         }
 
         case PropType::StonePillar:
         {
-            const glm::vec3 stone(0.48f, 0.49f, 0.43f);
-
-            r.draw(
-                cube_,
-                modelOf(p, {0, -2 * s, 0}, {15 * s, 5 * s, 15 * s}),
-                stone * t);
-
-            r.draw(
-                cube_,
-                modelOf(p, {0, 3 * s, 0}, {8 * s, 27 * s, 8 * s}),
-                stone * t);
-
-            r.draw(
-                cube_,
-                modelOf(p, {0, 30 * s, 0}, {13 * s, 3 * s, 13 * s}),
-                stone * t);
-
-            r.draw(
-                cone_,
-                modelOf(p, {0, 33 * s, 0}, {12 * s, 7 * s, 12 * s}),
-                glm::vec3(0.29f, 0.34f, 0.26f) * t);
+            r.draw(cube_, modelOf(p, {0, -2 * s, 0}, {15 * s, 5 * s, 15 * s}),
+                   shade, PropRenderer::Pillar);
+            r.draw(cube_, modelOf(p, {0, 3 * s, 0}, {8 * s, 27 * s, 8 * s}),
+                   shade, PropRenderer::Pillar);
+            r.draw(cube_, modelOf(p, {0, 30 * s, 0}, {13 * s, 3 * s, 13 * s}),
+                   shade, PropRenderer::Pillar);
+            r.draw(cone_, modelOf(p, {0, 33 * s, 0}, {12 * s, 7 * s, 12 * s}),
+                   glm::vec3(0.29f, 0.34f, 0.26f) * t);
             break;
         }
         }
